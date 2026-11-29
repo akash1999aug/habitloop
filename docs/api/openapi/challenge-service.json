@@ -1,0 +1,1739 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/challenges/invites": {
+      "get": {
+        "operationId": "InvitesController_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "PENDING",
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACCEPTED",
+                "DECLINED",
+                "REVOKED",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChallengeInviteResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Invites addressed to me (default: PENDING)",
+        "tags": [
+          "invites"
+        ]
+      }
+    },
+    "/api/challenges/invites/{inviteId}/accept": {
+      "post": {
+        "operationId": "InvitesController_accept",
+        "parameters": [
+          {
+            "name": "inviteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accept an invite: creates my activity from the challenge template and joins the challenge",
+        "tags": [
+          "invites"
+        ]
+      }
+    },
+    "/api/challenges/invites/{inviteId}/decline": {
+      "post": {
+        "operationId": "InvitesController_decline",
+        "parameters": [
+          {
+            "name": "inviteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeInviteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Decline an invite",
+        "tags": [
+          "invites"
+        ]
+      }
+    },
+    "/api/challenges": {
+      "post": {
+        "operationId": "ChallengesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChallengeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a challenge (and, unless autoJoin=false, join it as its creator)",
+        "tags": [
+          "challenges"
+        ]
+      },
+      "get": {
+        "operationId": "ChallengesController_list",
+        "parameters": [
+          {
+            "name": "scope",
+            "required": false,
+            "in": "query",
+            "description": "all = everything visible to me, discover = public challenges I can still join, joined, invited = pending invites",
+            "schema": {
+              "default": "all",
+              "type": "string",
+              "enum": [
+                "all",
+                "discover",
+                "joined",
+                "invited"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChallengeResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List challenges visible to me, filtered by scope",
+        "tags": [
+          "challenges"
+        ]
+      }
+    },
+    "/api/challenges/feed": {
+      "get": {
+        "operationId": "ChallengesController_feed",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedItemResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Community feed: latest events of every challenge visible to me",
+        "tags": [
+          "challenges",
+          "feed"
+        ]
+      }
+    },
+    "/api/challenges/{id}": {
+      "get": {
+        "operationId": "ChallengesController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Challenge details with its active participants (PRIVATE challenges are hidden from non-members: 404)",
+        "tags": [
+          "challenges"
+        ]
+      }
+    },
+    "/api/challenges/{id}/feed": {
+      "get": {
+        "operationId": "ChallengesController_challengeFeed",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedItemResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Feed of one challenge",
+        "tags": [
+          "challenges",
+          "feed"
+        ]
+      }
+    },
+    "/api/challenges/{id}/join": {
+      "post": {
+        "operationId": "ChallengesController_join",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Join a challenge: creates my activity from the challenge template (PUBLIC, or PRIVATE with a pending invite which is accepted)",
+        "tags": [
+          "challenges"
+        ]
+      }
+    },
+    "/api/challenges/{id}/leave": {
+      "post": {
+        "operationId": "ChallengesController_leave",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Left the challenge"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Leave a challenge: archives my activity and marks me as LEFT",
+        "tags": [
+          "challenges"
+        ]
+      }
+    },
+    "/api/challenges/{id}/invites": {
+      "post": {
+        "operationId": "ChallengesController_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteMembersDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The newly created invites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChallengeInviteResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Invite tenant members (owner or active participant). Already joined / already invited members are skipped.",
+        "tags": [
+          "challenges",
+          "invites"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service and its dependencies are healthy (503 otherwise)"
+          }
+        },
+        "summary": "Liveness / readiness probe used by Docker, ALB target groups and ECS",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "HabitLoop Challenge Service",
+    "description": "Public and private community challenges, invitations, participation and the challenge feed. Joining a challenge creates the participant's own activity in the Activity Service from the challenge's activity template. Data is tenant-isolated with Postgres Row-Level Security; domain events are published through a transactional outbox.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "challenges",
+      "description": ""
+    },
+    {
+      "name": "invites",
+      "description": ""
+    },
+    {
+      "name": "feed",
+      "description": ""
+    },
+    {
+      "name": "health",
+      "description": ""
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local gateway (docker compose)"
+    },
+    {
+      "url": "https://{cloudfrontDomain}",
+      "description": "AWS (CloudFront)",
+      "variables": {
+        "cloudfrontDomain": {
+          "default": "dxxxxxxxxxxxx.cloudfront.net"
+        }
+      }
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "Access token from POST /api/auth/login"
+      },
+      "internal": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-internal-token",
+        "description": "Service-to-service token (internal routes only)"
+      }
+    },
+    "schemas": {
+      "ChallengeInviteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "challengeTitle": {
+            "type": "string",
+            "example": "30 Day Steps"
+          },
+          "inviterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inviterName": {
+            "type": "string",
+            "example": "Mei Tanaka"
+          },
+          "inviteeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inviteeName": {
+            "type": "string",
+            "example": "Alex Rivera"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACCEPTED",
+              "DECLINED",
+              "REVOKED"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "respondedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "challengeId",
+          "challengeTitle",
+          "inviterId",
+          "inviterName",
+          "inviteeId",
+          "inviteeName",
+          "status",
+          "message",
+          "createdAt",
+          "respondedAt"
+        ]
+      },
+      "ApiErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "example": [
+              "name must be a string"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "example": "5f0c1d9e-6c0a-4c4e-9a0b-0f6b9f3b2a11"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/activities"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-11-29T07:30:00.000Z"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "timestamp"
+        ]
+      },
+      "ActivityTemplateResponse": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "10K Steps"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "FITNESS",
+              "MINDFULNESS",
+              "LEARNING",
+              "HEALTH",
+              "PRODUCTIVITY",
+              "SOCIAL",
+              "OTHER"
+            ]
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WEEKLY"
+            ]
+          },
+          "daysOfWeek": {
+            "example": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "preferredTime": {
+            "type": "string",
+            "example": "07:00"
+          },
+          "targetValue": {
+            "type": "number",
+            "nullable": true,
+            "example": 10000
+          },
+          "targetUnit": {
+            "type": "string",
+            "nullable": true,
+            "example": "steps"
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "frequency",
+          "daysOfWeek",
+          "preferredTime",
+          "targetValue",
+          "targetUnit"
+        ]
+      },
+      "ChallengeParticipantResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "example": "Mei Tanaka"
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joinedAt": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "LEFT"
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "displayName",
+          "activityId",
+          "joinedAt",
+          "status"
+        ]
+      },
+      "ChallengeDetailResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerName": {
+            "type": "string",
+            "example": "Mei Tanaka"
+          },
+          "title": {
+            "type": "string",
+            "example": "30 Day Steps"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "PRIVATE"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "FITNESS",
+              "MINDFULNESS",
+              "LEARNING",
+              "HEALTH",
+              "PRODUCTIVITY",
+              "SOCIAL",
+              "OTHER"
+            ]
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "endDate": {
+            "type": "string",
+            "example": "2026-12-30"
+          },
+          "goalCount": {
+            "type": "number",
+            "example": 25
+          },
+          "activityTemplate": {
+            "$ref": "#/components/schemas/ActivityTemplateResponse"
+          },
+          "coverColor": {
+            "type": "string",
+            "nullable": true,
+            "example": "#3B82F6"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UPCOMING",
+              "ACTIVE",
+              "ENDED"
+            ],
+            "description": "Derived from startDate / endDate (UTC)"
+          },
+          "participantCount": {
+            "type": "number",
+            "example": 12,
+            "description": "Active participants"
+          },
+          "joined": {
+            "type": "boolean",
+            "description": "The caller is an active participant"
+          },
+          "myActivityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The caller's own activity for this challenge"
+          },
+          "pendingInviteId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The caller's pending invite, if any"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "participants": {
+            "description": "Active participants, oldest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChallengeParticipantResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "ownerId",
+          "ownerName",
+          "title",
+          "description",
+          "visibility",
+          "category",
+          "startDate",
+          "endDate",
+          "goalCount",
+          "activityTemplate",
+          "coverColor",
+          "status",
+          "participantCount",
+          "joined",
+          "myActivityId",
+          "pendingInviteId",
+          "createdAt",
+          "participants"
+        ]
+      },
+      "ActivityTemplateDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "10K Steps",
+            "maxLength": 80,
+            "description": "Name of the activity every participant gets"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "FITNESS",
+              "MINDFULNESS",
+              "LEARNING",
+              "HEALTH",
+              "PRODUCTIVITY",
+              "SOCIAL",
+              "OTHER"
+            ],
+            "example": "FITNESS"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WEEKLY"
+            ],
+            "example": "DAILY"
+          },
+          "daysOfWeek": {
+            "example": [
+              1,
+              3,
+              5
+            ],
+            "description": "0 = Sunday .. 6 = Saturday. Required for WEEKLY, ignored for DAILY.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "preferredTime": {
+            "type": "string",
+            "example": "07:00",
+            "description": "Preferred local time (24h HH:mm), interpreted in each participant's time zone"
+          },
+          "targetValue": {
+            "type": "object",
+            "example": 10000,
+            "nullable": true
+          },
+          "targetUnit": {
+            "type": "object",
+            "example": "steps",
+            "maxLength": 20,
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "category",
+          "frequency",
+          "preferredTime"
+        ]
+      },
+      "CreateChallengeDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "30 Day Steps",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "description": {
+            "type": "object",
+            "example": "Walk 10K steps every day for a month.",
+            "maxLength": 1000,
+            "nullable": true
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "PRIVATE"
+            ],
+            "example": "PUBLIC",
+            "description": "PUBLIC = anyone in the tenant can join, PRIVATE = invite only"
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2026-12-01",
+            "description": "First day (UTC calendar date, YYYY-MM-DD)"
+          },
+          "endDate": {
+            "type": "string",
+            "example": "2026-12-30",
+            "description": "Last day, inclusive. At most 366 days after startDate."
+          },
+          "goalCount": {
+            "type": "number",
+            "example": 25,
+            "minimum": 1,
+            "maximum": 366,
+            "description": "Number of check-ins that completes the challenge"
+          },
+          "activityTemplate": {
+            "description": "Blueprint of the activity created for every participant",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActivityTemplateDto"
+              }
+            ]
+          },
+          "coverColor": {
+            "type": "object",
+            "example": "#3B82F6",
+            "nullable": true
+          },
+          "autoJoin": {
+            "type": "boolean",
+            "default": true,
+            "description": "Join the challenge as its creator (creates the creator's own activity)"
+          }
+        },
+        "required": [
+          "title",
+          "visibility",
+          "startDate",
+          "endDate",
+          "goalCount",
+          "activityTemplate"
+        ]
+      },
+      "ChallengeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerName": {
+            "type": "string",
+            "example": "Mei Tanaka"
+          },
+          "title": {
+            "type": "string",
+            "example": "30 Day Steps"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "PUBLIC",
+              "PRIVATE"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "FITNESS",
+              "MINDFULNESS",
+              "LEARNING",
+              "HEALTH",
+              "PRODUCTIVITY",
+              "SOCIAL",
+              "OTHER"
+            ]
+          },
+          "startDate": {
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          "endDate": {
+            "type": "string",
+            "example": "2026-12-30"
+          },
+          "goalCount": {
+            "type": "number",
+            "example": 25
+          },
+          "activityTemplate": {
+            "$ref": "#/components/schemas/ActivityTemplateResponse"
+          },
+          "coverColor": {
+            "type": "string",
+            "nullable": true,
+            "example": "#3B82F6"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UPCOMING",
+              "ACTIVE",
+              "ENDED"
+            ],
+            "description": "Derived from startDate / endDate (UTC)"
+          },
+          "participantCount": {
+            "type": "number",
+            "example": 12,
+            "description": "Active participants"
+          },
+          "joined": {
+            "type": "boolean",
+            "description": "The caller is an active participant"
+          },
+          "myActivityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The caller's own activity for this challenge"
+          },
+          "pendingInviteId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The caller's pending invite, if any"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "ownerId",
+          "ownerName",
+          "title",
+          "description",
+          "visibility",
+          "category",
+          "startDate",
+          "endDate",
+          "goalCount",
+          "activityTemplate",
+          "coverColor",
+          "status",
+          "participantCount",
+          "joined",
+          "myActivityId",
+          "pendingInviteId",
+          "createdAt"
+        ]
+      },
+      "FeedItemResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "challengeTitle": {
+            "type": "string",
+            "example": "30 Day Steps"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string",
+            "example": "Mei Tanaka"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "CHALLENGE_CREATED",
+              "JOINED",
+              "LEFT",
+              "CHECKED_IN",
+              "INVITED"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Mei checked in: 10K Steps"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "challengeId",
+          "challengeTitle",
+          "userId",
+          "displayName",
+          "type",
+          "message",
+          "createdAt"
+        ]
+      },
+      "InviteMembersDto": {
+        "type": "object",
+        "properties": {
+          "inviteeIds": {
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "Ids of tenant members to invite",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "message": {
+            "type": "object",
+            "example": "Join me!",
+            "maxLength": 280,
+            "nullable": true
+          }
+        },
+        "required": [
+          "inviteeIds"
+        ]
+      }
+    }
+  }
+}

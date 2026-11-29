@@ -1,0 +1,995 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/recommendations": {
+      "get": {
+        "description": "Defaults to PENDING (most confident first). `status=all` returns the full history: pending first, then accepted / dismissed / expired by last change.",
+        "operationId": "RecommendationsController_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Which recommendations to return: one status, or `all` for the full history (pending first).",
+            "schema": {
+              "default": "PENDING",
+              "type": "string",
+              "enum": [
+                "PENDING",
+                "ACCEPTED",
+                "DISMISSED",
+                "EXPIRED",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "activityId",
+            "required": false,
+            "in": "query",
+            "description": "Only recommendations for this activity",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecommendationResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List my recommendations",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/recommendations/refresh": {
+      "post": {
+        "description": "Runs the engine over the current analytics of every ACTIVE activity and reconciles the stored recommendations (new ones are created, unchanged ones refreshed, obsolete ones expired). Returns the PENDING recommendations.",
+        "operationId": "RecommendationsController_refresh",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecommendationResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Regenerate recommendations for all my ACTIVE activities",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/recommendations/{id}": {
+      "get": {
+        "operationId": "RecommendationsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get one of my recommendations",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/recommendations/{id}/accept": {
+      "post": {
+        "description": "Calls `PUT /api/activities/:id/schedule` on the activity-service with the caller's own token (`reason: RECOMMENDATION`), then marks the recommendation ACCEPTED. If the activity-service refuses or is unavailable the recommendation stays PENDING and the upstream status is returned. Other pending recommendations of the activity that no longer fit the new schedule are expired.",
+        "operationId": "RecommendationsController_accept",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptRecommendationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Accept a recommendation and apply it to the activity",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/api/recommendations/{id}/dismiss": {
+      "post": {
+        "description": "The same suggestion is not proposed again for the cool-down period (default 7 days).",
+        "operationId": "RecommendationsController_dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissRecommendationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Dismiss a recommendation",
+        "tags": [
+          "recommendations"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service and its dependencies are healthy (503 otherwise)"
+          }
+        },
+        "summary": "Liveness / readiness probe used by Docker, ALB target groups and ECS",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "HabitLoop Recommendation Service",
+    "description": "Personalised schedule recommendations. A pure engine turns the behaviour statistics of analytics-service (completion times, weekday success, recent rates) into TIMING, FREQUENCY and DAYS suggestions; accepting one applies it to the activity through the activity-service as the user. Data lives in DynamoDB (`habitloop-recommendations`, keys prefixed `T#<tenant>#U#<user>`).",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "recommendations",
+      "description": ""
+    },
+    {
+      "name": "health",
+      "description": ""
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local gateway (docker compose)"
+    },
+    {
+      "url": "https://{cloudfrontDomain}",
+      "description": "AWS (CloudFront)",
+      "variables": {
+        "cloudfrontDomain": {
+          "default": "dxxxxxxxxxxxx.cloudfront.net"
+        }
+      }
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "Access token from POST /api/auth/login"
+      },
+      "internal": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-internal-token",
+        "description": "Service-to-service token (internal routes only)"
+      }
+    },
+    "schemas": {
+      "SchedulePatchResponse": {
+        "type": "object",
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WEEKLY"
+            ]
+          },
+          "daysOfWeek": {
+            "example": [
+              1,
+              3,
+              5
+            ],
+            "description": "0 = Sunday .. 6 = Saturday",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "preferredTime": {
+            "type": "string",
+            "example": "07:30",
+            "description": "Local time HH:mm"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Kolkata"
+          },
+          "durationMinutes": {
+            "type": "number",
+            "nullable": true
+          }
+        }
+      },
+      "RecommendationEvidenceResponse": {
+        "type": "object",
+        "properties": {
+          "sampleSize": {
+            "type": "number",
+            "example": 16,
+            "description": "DONE + MISSED logs the recommendation is based on"
+          },
+          "doneCount": {
+            "type": "number",
+            "example": 12
+          },
+          "missedCount": {
+            "type": "number",
+            "example": 4
+          },
+          "hourDone": {
+            "description": "24 buckets, local hour of day",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "hourMissed": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "dowDone": {
+            "description": "7 buckets, 0 = Sunday",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "dowMissed": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "windowStart": {
+            "type": "string",
+            "example": "07:15",
+            "description": "TIMING: first completion of the densest window"
+          },
+          "windowEnd": {
+            "type": "string",
+            "example": "07:45",
+            "description": "TIMING: last completion of the densest window"
+          },
+          "doneInWindow": {
+            "type": "number",
+            "example": 10,
+            "description": "TIMING: completions inside the window"
+          },
+          "missedAtCurrent": {
+            "type": "number",
+            "example": 4,
+            "description": "TIMING: misses logged in the hour of the current preferred time"
+          },
+          "dowRates": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "nullable": true
+            },
+            "description": "DAYS/FREQUENCY: completion rate per weekday (null = no data)"
+          }
+        },
+        "required": [
+          "sampleSize",
+          "doneCount",
+          "missedCount",
+          "hourDone",
+          "hourMissed",
+          "dowDone",
+          "dowMissed"
+        ]
+      },
+      "RecommendationResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "activityName": {
+            "type": "string",
+            "example": "Morning Run"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "TIMING",
+              "FREQUENCY",
+              "DAYS"
+            ],
+            "example": "TIMING"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACCEPTED",
+              "DISMISSED",
+              "EXPIRED"
+            ],
+            "example": "PENDING"
+          },
+          "title": {
+            "type": "string",
+            "example": "Move \"Morning Run\" to 07:30"
+          },
+          "message": {
+            "type": "string",
+            "example": "10 of your 12 recent completions of \"Morning Run\" happened between 07:15 and 07:45, but it is scheduled for 06:00 ..."
+          },
+          "current": {
+            "description": "The schedule fields this recommendation would change, as they are now",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SchedulePatchResponse"
+              }
+            ]
+          },
+          "suggested": {
+            "description": "The same fields as suggested - applied as-is when accepted",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SchedulePatchResponse"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "example": 0.93,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "currentCompletionRate": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.75,
+            "description": "Completion rate (0..1) today"
+          },
+          "expectedCompletionRate": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.85,
+            "description": "Completion rate (0..1) the change is expected to reach; null when no uplift is promised"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/RecommendationEvidenceResponse"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "respondedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "When the user accepted / dismissed it"
+          }
+        },
+        "required": [
+          "id",
+          "activityId",
+          "activityName",
+          "type",
+          "status",
+          "title",
+          "message",
+          "current",
+          "suggested",
+          "confidence",
+          "currentCompletionRate",
+          "expectedCompletionRate",
+          "evidence",
+          "createdAt",
+          "updatedAt",
+          "respondedAt"
+        ]
+      },
+      "ApiErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "example": [
+              "name must be a string"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "example": "5f0c1d9e-6c0a-4c4e-9a0b-0f6b9f3b2a11"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/activities"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-11-29T07:30:00.000Z"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "timestamp"
+        ]
+      },
+      "ActivityScheduleResponse": {
+        "type": "object",
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WEEKLY"
+            ]
+          },
+          "daysOfWeek": {
+            "example": [
+              1,
+              3,
+              5
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "preferredTime": {
+            "type": "string",
+            "example": "07:30"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Kolkata"
+          },
+          "durationMinutes": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "frequency",
+          "daysOfWeek",
+          "preferredTime",
+          "timezone"
+        ]
+      },
+      "ActivityTodayResponse": {
+        "type": "object",
+        "properties": {
+          "localDate": {
+            "type": "string",
+            "example": "2026-11-29"
+          },
+          "scheduled": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DONE",
+              "MISSED"
+            ],
+            "nullable": true
+          },
+          "logId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "localDate",
+          "scheduled",
+          "status",
+          "logId"
+        ]
+      },
+      "ActivityResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "FITNESS",
+              "MINDFULNESS",
+              "LEARNING",
+              "HEALTH",
+              "PRODUCTIVITY",
+              "SOCIAL",
+              "OTHER"
+            ]
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ActivityScheduleResponse"
+          },
+          "targetValue": {
+            "type": "number",
+            "nullable": true
+          },
+          "targetUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PAUSED",
+              "COMPLETED",
+              "ARCHIVED"
+            ]
+          },
+          "challengeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "color": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "today": {
+            "$ref": "#/components/schemas/ActivityTodayResponse"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "userId",
+          "name",
+          "description",
+          "category",
+          "schedule",
+          "targetValue",
+          "targetUnit",
+          "status",
+          "challengeId",
+          "color",
+          "createdAt",
+          "updatedAt",
+          "completedAt"
+        ]
+      },
+      "AcceptRecommendationResponse": {
+        "type": "object",
+        "properties": {
+          "recommendation": {
+            "description": "The accepted recommendation (status ACCEPTED)",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecommendationResponse"
+              }
+            ]
+          },
+          "activity": {
+            "description": "The activity with its new schedule",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ActivityResponse"
+              }
+            ]
+          }
+        },
+        "required": [
+          "recommendation",
+          "activity"
+        ]
+      },
+      "DismissRecommendationDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "example": "I prefer running before work",
+            "maxLength": 280,
+            "description": "Free-text reason (kept in the RecommendationDismissed event)"
+          }
+        }
+      }
+    }
+  }
+}

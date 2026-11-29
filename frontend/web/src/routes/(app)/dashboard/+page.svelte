@@ -1,6 +1,6 @@
 <script lang="ts">
   import LogButtons from '#lib/components/LogButtons.svelte';
-  import { formatDate, greeting, pct, relativeTime } from '#lib/format.ts';
+  import { days, formatDate, greeting, pct, relativeTime } from '#lib/format.ts';
   import { useAppState } from '#lib/state/app-state.svelte.ts';
   import type { PageProps } from './$types';
 
@@ -33,7 +33,7 @@
   {/if}
 
   <section class="grid grid-4" aria-label="Key figures">
-    <hl-stat-tile label="Current streak" value={`${data.summary?.currentStreak ?? 0} days`} hint={`Best: ${data.summary?.bestStreak ?? 0} days`} icon="🔥" trend={(data.summary?.currentStreak ?? 0) > 0 ? 'up' : 'flat'}></hl-stat-tile>
+    <hl-stat-tile label="Current streak" value={days(data.summary?.currentStreak)} hint={`Best: ${days(data.summary?.bestStreak)}`} icon="🔥" trend={(data.summary?.currentStreak ?? 0) > 0 ? 'up' : 'flat'}></hl-stat-tile>
     <hl-stat-tile label="Completion rate" value={pct(data.summary?.completionRate)} hint={`${data.summary?.totalDone ?? 0} done · ${data.summary?.totalMissed ?? 0} missed`} icon="✅"></hl-stat-tile>
     <hl-stat-tile label="Done today" value={`${doneToday}/${data.today.length}`} hint={data.today.length ? 'scheduled for today' : 'nothing scheduled'} icon="📅"></hl-stat-tile>
     <hl-stat-tile label="Active habits" value={data.summary?.activeActivities ?? data.today.length} hint="being tracked" icon="🌱"></hl-stat-tile>

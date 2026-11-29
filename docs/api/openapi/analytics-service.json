@@ -1,0 +1,1263 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/analytics/me/summary": {
+      "get": {
+        "description": "Lifetime totals, today, overall streaks (consecutive local days with at least one DONE) and the stats of every non-archived activity (sorted by name). `version` increases on every change and is what `/stream` watches.",
+        "operationId": "AnalyticsController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsSummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The caller's analytics summary",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/me/trends": {
+      "get": {
+        "description": "Ends today in the caller's time zone; days without logs are filled with zeros.",
+        "operationId": "AnalyticsController_trends",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "description": "Number of local days to return, ending today",
+            "schema": {
+              "minimum": 7,
+              "maximum": 180,
+              "default": 30,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrendPointResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Daily done / missed counts for the last N local days",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/activities/{activityId}": {
+      "get": {
+        "description": "Counts, streaks, hour-of-day / weekday histograms and recent days. 404 when the caller has no such activity.",
+        "operationId": "AnalyticsController_activity",
+        "parameters": [
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityStatsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Statistics of one of the caller's activities",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/challenges/{challengeId}/leaderboard": {
+      "get": {
+        "description": "Active participants first, ordered by completed check-ins (desc), current streak (desc) and display name; ranks are 1..n. Only check-ins inside the challenge window count. Private challenges are only visible to their owner and participants (404 otherwise).",
+        "operationId": "AnalyticsController_leaderboard",
+        "parameters": [
+          {
+            "name": "challengeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeaderboardEntryResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Challenge leaderboard",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/cohorts": {
+      "get": {
+        "description": "For each of the last N ISO weeks with signups in the caller's tenant (oldest first): cohort size, the share of users with at least one DONE in week 0, 1, 2, ... after signup (only weeks that have started), and the cohort's overall completion rate.",
+        "operationId": "AnalyticsController_cohorts",
+        "parameters": [
+          {
+            "name": "weeks",
+            "required": false,
+            "in": "query",
+            "description": "Number of ISO signup weeks to return, ending this week",
+            "schema": {
+              "minimum": 1,
+              "maximum": 26,
+              "default": 8,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CohortRowResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retention by signup week",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/analytics/stream": {
+      "get": {
+        "description": "Emits `connected` immediately, then `analytics.updated` (AnalyticsStreamEventDto) whenever the caller's summary version increases (polled every STREAM_POLL_MS, default 2 s, per connection - works across many service instances), plus a `heartbeat` event every 15 s. Authenticate with the bearer token.",
+        "operationId": "AnalyticsController_stream",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "text/event-stream; `data` of connected / analytics.updated events is an AnalyticsStreamEventDto",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsStreamEventResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Live analytics updates (Server-Sent Events)",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/internal/tenants/{tenantId}/users/{userId}/activities": {
+      "get": {
+        "operationId": "InternalAnalyticsController_list",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityStatsResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal": []
+          }
+        ],
+        "summary": "[internal] Stats of all of a user's activities (every lifecycle status, sorted by name)",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/internal/tenants/{tenantId}/users/{userId}/activities/{activityId}/stats": {
+      "get": {
+        "operationId": "InternalAnalyticsController_stats",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "activityId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityStatsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "internal": []
+          }
+        ],
+        "summary": "[internal] Stats of one activity (404 when unknown)",
+        "tags": [
+          "internal"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service and its dependencies are healthy (503 otherwise)"
+          }
+        },
+        "summary": "Liveness / readiness probe used by Docker, ALB target groups and ECS",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "HabitLoop Analytics Service",
+    "description": "Consistency analytics built from the HabitLoop event stream and stored in DynamoDB: per-activity stats (streaks, hour / weekday histograms), the user's summary and daily trends, challenge leaderboards, signup-cohort retention and a live Server-Sent-Events stream. All aggregates are recomputed from per-day items, so processing is idempotent; every key is prefixed with the tenant.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "analytics",
+      "description": ""
+    },
+    {
+      "name": "internal",
+      "description": ""
+    },
+    {
+      "name": "health",
+      "description": ""
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local gateway (docker compose)"
+    },
+    {
+      "url": "https://{cloudfrontDomain}",
+      "description": "AWS (CloudFront)",
+      "variables": {
+        "cloudfrontDomain": {
+          "default": "dxxxxxxxxxxxx.cloudfront.net"
+        }
+      }
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "Access token from POST /api/auth/login"
+      },
+      "internal": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-internal-token",
+        "description": "Service-to-service token (internal routes only)"
+      }
+    },
+    "schemas": {
+      "LastAnalyticsEventResponse": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ACTIVITY_LOGGED",
+              "ACTIVITY_CHANGED",
+              "CHALLENGE_CHANGED"
+            ]
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "activityName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DONE",
+              "MISSED"
+            ],
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "INTEGRATION"
+            ],
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "reason",
+          "activityId",
+          "activityName",
+          "status",
+          "source",
+          "at"
+        ]
+      },
+      "ScheduleResponse": {
+        "type": "object",
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "DAILY",
+              "WEEKLY"
+            ],
+            "example": "WEEKLY"
+          },
+          "daysOfWeek": {
+            "example": [
+              1,
+              3,
+              5
+            ],
+            "description": "0 = Sunday .. 6 = Saturday",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "preferredTime": {
+            "type": "string",
+            "example": "06:30",
+            "description": "Preferred local time (HH:mm)"
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Kolkata"
+          },
+          "durationMinutes": {
+            "type": "number",
+            "nullable": true,
+            "example": 30
+          }
+        },
+        "required": [
+          "frequency",
+          "daysOfWeek",
+          "preferredTime",
+          "timezone"
+        ]
+      },
+      "DayStatusResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-11-28",
+            "description": "Local date (YYYY-MM-DD)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DONE",
+              "MISSED"
+            ]
+          }
+        },
+        "required": [
+          "date",
+          "status"
+        ]
+      },
+      "ActivityStatsResponse": {
+        "type": "object",
+        "properties": {
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Morning run"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "FITNESS",
+              "MINDFULNESS",
+              "LEARNING",
+              "HEALTH",
+              "PRODUCTIVITY",
+              "SOCIAL",
+              "OTHER"
+            ],
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PAUSED",
+              "COMPLETED",
+              "ARCHIVED"
+            ],
+            "nullable": true
+          },
+          "schedule": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ScheduleResponse"
+              }
+            ]
+          },
+          "challengeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "doneCount": {
+            "type": "number"
+          },
+          "missedCount": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "nullable": true,
+            "description": "done / (done + missed), 0..1; null when nothing was logged"
+          },
+          "currentStreak": {
+            "type": "number",
+            "description": "Consecutive scheduled days with DONE (today without a log does not break it)"
+          },
+          "longestStreak": {
+            "type": "number"
+          },
+          "lastDoneDate": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-28"
+          },
+          "hourDone": {
+            "description": "24 buckets (local hour of day)",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "hourMissed": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "dowDone": {
+            "description": "7 buckets (0 = Sunday)",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "dowMissed": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "recentDoneMinutes": {
+            "description": "Local minute-of-day of the most recent DONE occurrences (newest first, max 60)",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "recentDays": {
+            "description": "Last 30 local days with a log, newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayStatusResponse"
+            }
+          },
+          "last14Done": {
+            "type": "number",
+            "description": "DONE logs in the last 14 local days"
+          },
+          "last14Missed": {
+            "type": "number",
+            "description": "MISSED logs in the last 14 local days"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "activityId",
+          "name",
+          "category",
+          "status",
+          "schedule",
+          "challengeId",
+          "doneCount",
+          "missedCount",
+          "completionRate",
+          "currentStreak",
+          "longestStreak",
+          "lastDoneDate",
+          "hourDone",
+          "hourMissed",
+          "dowDone",
+          "dowMissed",
+          "recentDoneMinutes",
+          "recentDays",
+          "last14Done",
+          "last14Missed",
+          "updatedAt"
+        ]
+      },
+      "AnalyticsSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "totalDone": {
+            "type": "number"
+          },
+          "totalMissed": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "nullable": true
+          },
+          "activeActivities": {
+            "type": "number"
+          },
+          "currentStreak": {
+            "type": "number",
+            "description": "Consecutive local days (up to today) with at least one DONE occurrence"
+          },
+          "bestStreak": {
+            "type": "number"
+          },
+          "doneToday": {
+            "type": "number"
+          },
+          "missedToday": {
+            "type": "number"
+          },
+          "version": {
+            "type": "number",
+            "description": "Atomic counter incremented on every change; drives the live stream"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastEvent": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LastAnalyticsEventResponse"
+              }
+            ]
+          },
+          "activities": {
+            "description": "Non-archived activities, sorted by name",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityStatsResponse"
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "totalDone",
+          "totalMissed",
+          "completionRate",
+          "activeActivities",
+          "currentStreak",
+          "bestStreak",
+          "doneToday",
+          "missedToday",
+          "version",
+          "updatedAt",
+          "lastEvent",
+          "activities"
+        ]
+      },
+      "ApiErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "example": [
+              "name must be a string"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "example": "5f0c1d9e-6c0a-4c4e-9a0b-0f6b9f3b2a11"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/activities"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-11-29T07:30:00.000Z"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "timestamp"
+        ]
+      },
+      "TrendPointResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-11-28"
+          },
+          "done": {
+            "type": "number"
+          },
+          "missed": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "date",
+          "done",
+          "missed",
+          "completionRate"
+        ]
+      },
+      "LeaderboardEntryResponse": {
+        "type": "object",
+        "properties": {
+          "rank": {
+            "type": "number",
+            "minimum": 1
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "doneCount": {
+            "type": "number",
+            "description": "DONE check-ins inside the challenge window"
+          },
+          "missedCount": {
+            "type": "number"
+          },
+          "currentStreak": {
+            "type": "number"
+          },
+          "completionRate": {
+            "type": "number",
+            "nullable": true
+          },
+          "lastCheckIn": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-11-28",
+            "description": "Local date (YYYY-MM-DD) of the latest DONE check-in"
+          }
+        },
+        "required": [
+          "rank",
+          "userId",
+          "displayName",
+          "activityId",
+          "doneCount",
+          "missedCount",
+          "currentStreak",
+          "completionRate",
+          "lastCheckIn"
+        ]
+      },
+      "CohortRowResponse": {
+        "type": "object",
+        "properties": {
+          "cohort": {
+            "type": "string",
+            "example": "2026-W46",
+            "description": "ISO week the users registered in"
+          },
+          "users": {
+            "type": "number"
+          },
+          "retention": {
+            "description": "Share (0..1) of cohort users with at least one DONE in week N after signup; index 0 is the signup week itself",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "completionRate": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "cohort",
+          "users",
+          "retention",
+          "completionRate"
+        ]
+      },
+      "AnalyticsStreamEventResponse": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "analytics.updated",
+              "connected"
+            ]
+          },
+          "version": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ACTIVITY_LOGGED",
+              "ACTIVITY_CHANGED",
+              "CHALLENGE_CHANGED"
+            ]
+          },
+          "activityId": {
+            "type": "string",
+            "nullable": true
+          },
+          "activityName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DONE",
+              "MISSED"
+            ],
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "INTEGRATION"
+            ],
+            "nullable": true
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "type",
+          "version",
+          "at"
+        ]
+      }
+    }
+  }
+}

@@ -80,6 +80,8 @@
     display: grid;
     grid-template-columns: 240px minmax(0, 1fr);
     min-height: 100vh;
+    /* keep the sidebar column dark for the full page height (the sidebar itself is sticky) */
+    background: linear-gradient(90deg, #0f172a 0 240px, var(--app-bg) 240px);
   }
   .sidebar {
     background: #0f172a;
@@ -232,6 +234,7 @@
   @media (max-width: 900px) {
     .shell {
       grid-template-columns: 1fr;
+      background: var(--app-bg);
     }
     .sidebar {
       position: fixed;

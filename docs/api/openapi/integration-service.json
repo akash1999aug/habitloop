@@ -1,0 +1,1255 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/integrations/providers": {
+      "get": {
+        "operationId": "ProvidersController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProviderResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Catalogue of supported partner apps / wearables and the metrics each can report",
+        "tags": [
+          "providers"
+        ]
+      }
+    },
+    "/api/integrations/connections": {
+      "get": {
+        "operationId": "ConnectionsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My connected partner apps / wearables",
+        "tags": [
+          "connections"
+        ]
+      },
+      "post": {
+        "description": "Each mapped activity is verified through the activity-service with the caller’s token and must be ACTIVE. The response contains the webhook signing secret **once** - it cannot be retrieved again. Emits `IntegrationConnected`.",
+        "operationId": "ConnectionsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Connect a partner (simulated OAuth) and map its metrics to my activities",
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/integrations/connections/{id}": {
+      "patch": {
+        "operationId": "ConnectionsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace the metric → activity mappings of a connection",
+        "tags": [
+          "connections"
+        ]
+      },
+      "delete": {
+        "operationId": "ConnectionsController_disconnect",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Disconnected"
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Disconnect a partner (idempotent; later webhook calls answer 409). Emits IntegrationDisconnected.",
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/integrations/connections/{id}/simulate": {
+      "post": {
+        "description": "Builds the provider’s native payload for `metric`/`value`, signs it with the connection secret and POSTs it over HTTP to `/api/integrations/webhooks/{provider}/{connectionId}`, so the full verification path runs. Values outside the processor’s sanity rules (e.g. a future `occurredAt`) end up REJECTED, which is useful for demos.",
+        "operationId": "ConnectionsController_simulate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateEventDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Upstream service failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Device simulator: send a signed, provider-native event through the real public webhook",
+        "tags": [
+          "connections"
+        ]
+      }
+    },
+    "/api/integrations/webhooks/{provider}/{connectionId}": {
+      "post": {
+        "description": "The raw JSON body is signed with the connection secret: `x-habitloop-signature = sha256=<hex HMAC-SHA256(secret, \"<timestamp>.<rawBody>\")>`. `x-habitloop-timestamp` is the unix time in seconds and must be within ±300 s of the server clock. A new event answers **202**; a replay of an event id already received for the connection answers **200** with `duplicate: true` and emits nothing. Accepted events are staged for the partner-event-processor (`PartnerEventReceived`).",
+        "operationId": "WebhooksController_receive",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "description": "Provider id of the connection",
+            "schema": {
+              "enum": [
+                "fitpulse",
+                "stridesync",
+                "zenmind",
+                "aquatrack"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "connectionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-habitloop-signature",
+            "in": "header",
+            "description": "sha256=<hex HMAC-SHA256(secret, \"<timestamp>.<rawBody>\")>",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "sha256=3f5c…e1"
+            }
+          },
+          {
+            "name": "x-habitloop-timestamp",
+            "in": "header",
+            "description": "Unix timestamp in seconds",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "1795937400"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Provider-native JSON payload (max 64 KB)",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "example": {
+                  "id": "evt-123",
+                  "kind": "activity.summary",
+                  "metric": "steps",
+                  "value": 10432,
+                  "unit": "count",
+                  "recorded_at": "2026-11-29T07:30:00Z"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Duplicate delivery (`duplicate: true`) - nothing new was emitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAckResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Event accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body is not a JSON object",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid signature or timestamp outside the tolerance window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown provider or connection (or provider mismatch)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Connection has been disconnected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Body larger than 64 KB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Partner webhook (public, authenticated by HMAC signature)",
+        "tags": [
+          "webhooks"
+        ]
+      }
+    },
+    "/api/integrations/events": {
+      "get": {
+        "operationId": "EventsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "number"
+            }
+          },
+          {
+            "name": "connectionId",
+            "required": false,
+            "in": "query",
+            "description": "Only events of this connection",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerEventResponse"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "My recent partner events with their processing outcome (newest first)",
+        "tags": [
+          "events"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "HealthController_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service and its dependencies are healthy (503 otherwise)"
+          }
+        },
+        "summary": "Liveness / readiness probe used by Docker, ALB target groups and ECS",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "HabitLoop Integration Service",
+    "description": "Partner / wearable connections and signed webhook ingestion. Users connect a partner (simulated OAuth) and map its metrics to their activities; partners then call the public webhook, signed with a per-connection HMAC secret. Accepted events are staged in the transactional outbox as `PartnerEventReceived`; the partner-event-processor Lambda normalises them and the outcome is written back to the event log. A built-in device simulator exercises the same public webhook end to end.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "providers",
+      "description": ""
+    },
+    {
+      "name": "connections",
+      "description": ""
+    },
+    {
+      "name": "webhooks",
+      "description": ""
+    },
+    {
+      "name": "events",
+      "description": ""
+    },
+    {
+      "name": "health",
+      "description": ""
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Local gateway (docker compose)"
+    },
+    {
+      "url": "https://{cloudfrontDomain}",
+      "description": "AWS (CloudFront)",
+      "variables": {
+        "cloudfrontDomain": {
+          "default": "dxxxxxxxxxxxx.cloudfront.net"
+        }
+      }
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http",
+        "description": "Access token from POST /api/auth/login"
+      },
+      "internal": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-internal-token",
+        "description": "Service-to-service token (internal routes only)"
+      }
+    },
+    "schemas": {
+      "PartnerMetricResponse": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "steps"
+          },
+          "label": {
+            "type": "string",
+            "example": "Steps"
+          },
+          "unit": {
+            "type": "string",
+            "example": "count"
+          },
+          "defaultThreshold": {
+            "type": "number",
+            "example": 8000
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "unit",
+          "defaultThreshold"
+        ]
+      },
+      "ProviderResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "fitpulse",
+              "stridesync",
+              "zenmind",
+              "aquatrack"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "example": "FitPulse Band"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "WEARABLE",
+              "PARTNER_APP"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "example": "#ef4444"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerMetricResponse"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "description",
+          "color",
+          "metrics"
+        ]
+      },
+      "ApiErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "example": [
+              "name must be a string"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "example": "5f0c1d9e-6c0a-4c4e-9a0b-0f6b9f3b2a11"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/activities"
+          },
+          "timestamp": {
+            "type": "string",
+            "example": "2026-11-29T07:30:00.000Z"
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "timestamp"
+        ]
+      },
+      "MetricMappingResponse": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "example": "steps"
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "threshold": {
+            "type": "number",
+            "example": 8000
+          }
+        },
+        "required": [
+          "metric",
+          "activityId"
+        ]
+      },
+      "ConnectionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "fitpulse",
+              "stridesync",
+              "zenmind",
+              "aquatrack"
+            ]
+          },
+          "providerName": {
+            "type": "string",
+            "example": "FitPulse Band"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "CONNECTED",
+              "DISCONNECTED"
+            ]
+          },
+          "externalAccountId": {
+            "type": "string",
+            "example": "fitpulse-k3j9x2ab"
+          },
+          "mappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetricMappingResponse"
+            }
+          },
+          "timezone": {
+            "type": "string",
+            "example": "Asia/Kolkata",
+            "description": "Time zone used to assign events to local days (your profile time zone)"
+          },
+          "webhookPath": {
+            "type": "string",
+            "example": "/api/integrations/webhooks/fitpulse/5f0c1d9e-6c0a-4c4e-9a0b-0f6b9f3b2a11",
+            "description": "Public webhook the partner must call, signed with the connection secret"
+          },
+          "lastEventAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "eventCount": {
+            "type": "number",
+            "example": 12
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "webhookSecret": {
+            "type": "string",
+            "description": "HMAC signing secret. Returned exactly once, when the connection is created - store it now."
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "providerName",
+          "status",
+          "externalAccountId",
+          "mappings",
+          "timezone",
+          "webhookPath",
+          "lastEventAt",
+          "eventCount",
+          "createdAt"
+        ]
+      },
+      "MetricMappingDto": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "example": "steps",
+            "description": "Provider metric key (see GET /providers)"
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "One of your ACTIVE activities that this metric should complete"
+          },
+          "threshold": {
+            "type": "number",
+            "example": 8000,
+            "minimum": 0,
+            "description": "Minimum value that counts as DONE (defaults to the provider metric default)"
+          }
+        },
+        "required": [
+          "metric",
+          "activityId"
+        ]
+      },
+      "CreateConnectionDto": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "fitpulse",
+              "stridesync",
+              "zenmind",
+              "aquatrack"
+            ],
+            "example": "fitpulse"
+          },
+          "mappings": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetricMappingDto"
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "mappings"
+        ]
+      },
+      "UpdateConnectionDto": {
+        "type": "object",
+        "properties": {
+          "mappings": {
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Replaces the existing mappings",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetricMappingDto"
+            }
+          }
+        },
+        "required": [
+          "mappings"
+        ]
+      },
+      "SimulateEventDto": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "type": "string",
+            "example": "steps",
+            "description": "A metric of the connection’s provider"
+          },
+          "value": {
+            "type": "number",
+            "example": 10432,
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "occurredAt": {
+            "type": "string",
+            "example": "2026-11-29T07:30:00.000Z",
+            "description": "ISO-8601 instant the measurement happened (default: now)"
+          }
+        },
+        "required": [
+          "metric",
+          "value"
+        ]
+      },
+      "WebhookAckResponse": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id of the stored partner event"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "NORMALIZED",
+              "REJECTED"
+            ]
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "true when this event id was already received for the connection (nothing new was emitted)"
+          }
+        },
+        "required": [
+          "eventId",
+          "status",
+          "duplicate"
+        ]
+      },
+      "SimulateResponse": {
+        "type": "object",
+        "properties": {
+          "ack": {
+            "description": "What the public webhook answered",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WebhookAckResponse"
+              }
+            ]
+          },
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "example": {
+              "id": "a3f1…",
+              "kind": "activity.summary",
+              "metric": "steps",
+              "value": 10432,
+              "unit": "count",
+              "recorded_at": "2026-11-29T07:30:00.000Z"
+            },
+            "description": "The provider-native payload that was signed and delivered"
+          }
+        },
+        "required": [
+          "ack",
+          "payload"
+        ]
+      },
+      "PartnerEventResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "fitpulse",
+              "stridesync",
+              "zenmind",
+              "aquatrack"
+            ]
+          },
+          "externalEventId": {
+            "type": "string",
+            "example": "3b1e5f2c-0a7d-4f55-8c9b-2d1e6a7f9c10",
+            "description": "The partner’s own event id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "NORMALIZED",
+              "REJECTED"
+            ]
+          },
+          "reasons": {
+            "nullable": true,
+            "description": "Why the event was REJECTED",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "summary": {
+            "type": "string",
+            "nullable": true,
+            "example": "steps 10432 ≥ 8000 ✓ (mapped)"
+          },
+          "receivedAt": {
+            "type": "string"
+          },
+          "processedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "connectionId",
+          "provider",
+          "externalEventId",
+          "status",
+          "reasons",
+          "summary",
+          "receivedAt",
+          "processedAt"
+        ]
+      }
+    }
+  }
+}

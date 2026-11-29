@@ -70,7 +70,7 @@
           <label class="field"><span>Community name</span><input type="text" name="tenantName" placeholder="Acme Wellness" value={values('register').tenantName ?? ''} required minlength="2" /></label>
         {/if}
         <div class="form-grid">
-          <label class="field"><span>Community ID</span><input type="text" name="tenantSlug" placeholder={tenantMode === 'JOIN' ? 'habitloop-demo' : 'acme-wellness'} value={values('register').tenantSlug ?? ''} required pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" /></label>
+          <label class="field"><span>Community ID</span><input type="text" name="tenantSlug" placeholder={tenantMode === 'JOIN' ? 'habitloop-demo' : 'acme-wellness'} value={values('register').tenantSlug ?? ''} required pattern={'[a-z0-9]([a-z0-9\\-]*[a-z0-9])?'} title="Lowercase letters, digits and dashes" /></label>
           <label class="field"><span>{tenantMode === 'JOIN' ? 'Join code' : 'Join code (optional)'}</span><input type="text" name="joinCode" placeholder={tenantMode === 'JOIN' ? 'DEMO2026' : 'auto-generated'} value={values('register').joinCode ?? ''} required={tenantMode === 'JOIN'} /></label>
         </div>
         <label class="field"><span>Your name</span><input type="text" name="displayName" value={values('register').displayName ?? ''} required minlength="2" autocomplete="name" /></label>

@@ -12,6 +12,12 @@ export const CATEGORY_META: Record<ActivityCategory, { label: string; icon: stri
   OTHER: { label: 'Other', icon: '⭐', color: '#64748b' },
 };
 
+/** `1 day`, `3 days`. */
+export function days(n: number | null | undefined): string {
+  const v = n ?? 0;
+  return `${v} day${v === 1 ? '' : 's'}`;
+}
+
 export function pct(value: number | null | undefined, digits = 0): string {
   if (value === null || value === undefined || Number.isNaN(value)) return '–';
   return `${(value * 100).toFixed(digits)}%`;

@@ -1,0 +1,1358 @@
+{
+  "info": {
+    "name": "HabitLoop API - end-to-end walkthrough",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Executable walkthrough of the six HabitLoop microservices through the gateway (local nginx / AWS CloudFront + ALB):\nUser -> Activity -> Analytics -> Recommendation -> Challenge -> Integration (+ EventBridge/Lambda processing).\n\nIt registers its own tenant, so it can run against an empty or seeded environment. Requests capture tokens and ids\ninto collection variables; asynchronous steps (analytics, recommendations, wearable processing) poll until ready.\n\nRun: npx newman run docs/api/HabitLoop.postman_collection.json -e docs/api/HabitLoop.local.postman_environment.json\nOpenAPI specs: docs/api/openapi/*.json (Swagger UI at /api/<service>/docs)."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "password",
+      "value": "Sup3r-secret!"
+    },
+    {
+      "key": "timezone",
+      "value": "Asia/Kolkata"
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "tenantId",
+      "value": ""
+    },
+    {
+      "key": "activityId",
+      "value": ""
+    },
+    {
+      "key": "secondActivityId",
+      "value": ""
+    },
+    {
+      "key": "yesterday",
+      "value": ""
+    },
+    {
+      "key": "historyBody",
+      "value": ""
+    },
+    {
+      "key": "recommendationId",
+      "value": ""
+    },
+    {
+      "key": "suggestedTime",
+      "value": ""
+    },
+    {
+      "key": "challengeId",
+      "value": ""
+    },
+    {
+      "key": "connectionId",
+      "value": ""
+    },
+    {
+      "key": "webhookSecret",
+      "value": ""
+    },
+    {
+      "key": "webhookPath",
+      "value": ""
+    },
+    {
+      "key": "webhookBody",
+      "value": ""
+    },
+    {
+      "key": "webhookTimestamp",
+      "value": ""
+    },
+    {
+      "key": "webhookSignature",
+      "value": ""
+    },
+    {
+      "key": "pollCount",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// local calendar helpers for the activity time zone (Asia/Kolkata = UTC+05:30)",
+          "if (!pm.collectionVariables.get('runId')) pm.collectionVariables.set('runId', Date.now().toString(36));"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. User Service - register & authenticate",
+      "description": "Tenant-aware authentication: RS256 access tokens (JWKS) + rotating refresh tokens.",
+      "item": [
+        {
+          "name": "Register (create a tenant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('creator is tenant ADMIN', () => pm.expect(b.user.role).to.eql('ADMIN'));",
+                  "pm.test('tokens issued', () => { pm.expect(b.accessToken).to.be.a('string'); pm.expect(b.refreshToken).to.match(/^rt\\./); });",
+                  "pm.collectionVariables.set('accessToken', b.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', b.refreshToken);",
+                  "pm.collectionVariables.set('userId', b.user.id);",
+                  "pm.collectionVariables.set('tenantId', b.tenant.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenantMode\": \"CREATE\",\n  \"tenantSlug\": \"postman-{{runId}}\",\n  \"tenantName\": \"Postman Walkthrough {{runId}}\",\n  \"joinCode\": \"PM-{{runId}}\",\n  \"email\": \"alex.{{runId}}@example.com\",\n  \"password\": \"{{password}}\",\n  \"displayName\": \"Alex Rivera\",\n  \"timezone\": \"{{timezone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Creates a new tenant (community) and its first user (ADMIN). Use tenantMode JOIN + joinCode to join an existing one (e.g. habitloop-demo / DEMO2026)."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('accessToken', pm.response.json().accessToken);",
+                  "pm.collectionVariables.set('refreshToken', pm.response.json().refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenantSlug\": \"postman-{{runId}}\",\n  \"email\": \"alex.{{runId}}@example.com\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Refresh tokens (rotation)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('refresh token rotated', () => pm.expect(b.refreshToken).to.not.eql(pm.collectionVariables.get('refreshToken')));",
+                  "pm.collectionVariables.set('accessToken', b.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', b.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "My profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('time zone from registration', () => pm.expect(pm.response.json().timezone).to.eql(pm.collectionVariables.get('timezone')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/users/me"
+          }
+        },
+        {
+          "name": "Current tenant (admin sees join code)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('join code visible to admin', () => pm.expect(pm.response.json().joinCode).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/tenants/current"
+          }
+        },
+        {
+          "name": "Unauthenticated request is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/users/me",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Activity Service - create activity, log DONE / MISSED, complete",
+      "description": "Habits with schedule rules and one outcome per local day. Every change is published to EventBridge through a transactional outbox.",
+      "item": [
+        {
+          "name": "Create activity \"Morning Run\" (daily 06:00)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const a = pm.response.json();",
+                  "pm.test('schedule defaults to the user time zone', () => pm.expect(a.schedule.timezone).to.eql('Asia/Kolkata'));",
+                  "pm.collectionVariables.set('activityId', a.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/activities",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Morning Run\",\n  \"category\": \"FITNESS\",\n  \"schedule\": {\n    \"frequency\": \"DAILY\",\n    \"preferredTime\": \"06:00\"\n  },\n  \"targetValue\": 5,\n  \"targetUnit\": \"km\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create activity \"Read 20 pages\" (daily 21:00)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('secondActivityId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/activities",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Read 20 pages\",\n  \"category\": \"LEARNING\",\n  \"schedule\": {\n    \"frequency\": \"DAILY\",\n    \"preferredTime\": \"21:00\"\n  },\n  \"targetValue\": 20,\n  \"targetUnit\": \"pages\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List my activities",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('both activities listed with today status', () => { const l = pm.response.json(); pm.expect(l.length).to.be.at.least(2); pm.expect(l[0].today).to.have.property('scheduled'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/activities"
+          }
+        },
+        {
+          "name": "Import 14 days of history (batch backfill)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// \"late starter\" pattern: usually done ~75 min after 06:00, sometimes missed at the scheduled slot",
+                  "const ist = new Date(Date.now() + 5.5 * 3600e3);",
+                  "const day = (n) => new Date(ist.getTime() - n * 86400e3).toISOString().slice(0, 10);",
+                  "const logs = [];",
+                  "for (let d = 14; d >= 2; d--) logs.push(d % 5 === 0 ? { status: 'MISSED', localDate: day(d) } : { status: 'DONE', localDate: day(d), time: '07:' + String(5 + ((d * 7) % 21)).padStart(2, '0'), value: 5 });",
+                  "pm.collectionVariables.set('historyBody', JSON.stringify({ logs }));",
+                  "pm.collectionVariables.set('yesterday', day(1));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('history imported', () => pm.expect(pm.response.json().imported).to.be.at.least(10));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/activities/{{activityId}}/logs/batch",
+            "body": {
+              "mode": "raw",
+              "raw": "{{historyBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Mark yesterday MISSED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('MISSED recorded at the scheduled time', () => pm.expect(pm.response.json().status).to.eql('MISSED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/activities/{{activityId}}/logs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"MISSED\",\n  \"localDate\": \"{{yesterday}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Mark today DONE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('DONE recorded', () => pm.expect(pm.response.json().status).to.eql('DONE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/activities/{{activityId}}/logs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"DONE\",\n  \"value\": 5.2,\n  \"note\": \"Felt great\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Today's agenda",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Morning Run done today', () => pm.expect(pm.response.json().find((a) => a.name === 'Morning Run').today.status).to.eql('DONE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/activities/today"
+          }
+        },
+        {
+          "name": "Occurrence history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('history contains the imported days', () => pm.expect(pm.response.json().length).to.be.at.least(12));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/activities/{{activityId}}/logs?limit=30"
+          }
+        },
+        {
+          "name": "Mark \"Read 20 pages\" COMPLETED (goal achieved)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('activity COMPLETED', () => pm.expect(pm.response.json().status).to.eql('COMPLETED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/activities/{{secondActivityId}}/complete"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Analytics Service - trends, streaks, cohorts",
+      "description": "Aggregates built asynchronously from EventBridge -> SQS events into DynamoDB.",
+      "item": [
+        {
+          "name": "My summary (waits for the event pipeline)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "const n = Number(pm.collectionVariables.get('pollCount') || 0);",
+                  "if (s.totalDone < 10 && n < 20) { pm.collectionVariables.set('pollCount', n + 1); postman.setNextRequest(pm.info.requestName); }",
+                  "else {",
+                  "  pm.collectionVariables.set('pollCount', 0);",
+                  "  pm.test('logs aggregated', () => pm.expect(s.totalDone).to.be.at.least(10));",
+                  "  pm.test('streak computed', () => pm.expect(s.currentStreak).to.be.at.least(1));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/analytics/me/summary"
+          }
+        },
+        {
+          "name": "Daily trends (30 days)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('30 data points', () => pm.expect(pm.response.json()).to.have.length(30));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/analytics/me/trends?days=30"
+          }
+        },
+        {
+          "name": "Activity statistics (Morning Run)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test('completions cluster around 07:00', () => pm.expect(s.hourDone.indexOf(Math.max(...s.hourDone))).to.eql(7));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/analytics/activities/{{activityId}}"
+          }
+        },
+        {
+          "name": "Cohort retention",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/analytics/cohorts?weeks=8"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Recommendation Service - personalised timing, accept",
+      "description": "Timing/frequency suggestions generated from analytics; accepting applies the schedule through the Activity Service.",
+      "item": [
+        {
+          "name": "Pending recommendations (waits for the TIMING suggestion)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const rec = pm.response.json().find((r) => r.type === 'TIMING' && r.activityId === pm.collectionVariables.get('activityId'));",
+                  "const n = Number(pm.collectionVariables.get('pollCount') || 0);",
+                  "if (!rec && n < 25) { pm.collectionVariables.set('pollCount', n + 1); postman.setNextRequest(pm.info.requestName); }",
+                  "else {",
+                  "  pm.collectionVariables.set('pollCount', 0);",
+                  "  pm.test('TIMING recommendation for Morning Run', () => pm.expect(rec).to.be.an('object'));",
+                  "  pm.test('suggests a later time with evidence', () => { pm.expect(rec.suggested.preferredTime > rec.current.preferredTime).to.be.true; pm.expect(rec.confidence).to.be.above(0.5); });",
+                  "  pm.collectionVariables.set('recommendationId', rec.id);",
+                  "  pm.collectionVariables.set('suggestedTime', rec.suggested.preferredTime);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/recommendations?status=PENDING"
+          }
+        },
+        {
+          "name": "Get recommendation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/recommendations/{{recommendationId}}"
+          }
+        },
+        {
+          "name": "Accept recommendation (updates the schedule)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test('recommendation ACCEPTED', () => pm.expect(b.recommendation.status).to.eql('ACCEPTED'));",
+                  "pm.test('activity rescheduled', () => pm.expect(b.activity.schedule.preferredTime).to.eql(pm.collectionVariables.get('suggestedTime')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/recommendations/{{recommendationId}}/accept"
+          }
+        },
+        {
+          "name": "Accepting twice is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/recommendations/{{recommendationId}}/accept"
+          }
+        },
+        {
+          "name": "Recommendation history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('accepted one in history', () => pm.expect(pm.response.json().some((r) => r.id === pm.collectionVariables.get('recommendationId') && r.status === 'ACCEPTED')).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/recommendations?status=all"
+          }
+        },
+        {
+          "name": "Refresh recommendations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/recommendations/refresh"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Challenge Service - community challenges",
+      "description": "Public/private challenges, invites, participation, leaderboard and feed.",
+      "item": [
+        {
+          "name": "Create a public challenge (auto-join)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ist = new Date(Date.now() + 5.5 * 3600e3);",
+                  "pm.variables.set('startDate', new Date(ist.getTime() - 2 * 86400e3).toISOString().slice(0, 10));",
+                  "pm.variables.set('endDate', new Date(ist.getTime() + 27 * 86400e3).toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json();",
+                  "pm.test('creator joined; activity created for them', () => { pm.expect(c.joined).to.be.true; pm.expect(c.myActivityId).to.be.a('string'); });",
+                  "pm.collectionVariables.set('challengeId', c.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/challenges",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"30-Day Mindful Minutes\",\n  \"description\": \"Ten quiet minutes a day.\",\n  \"visibility\": \"PUBLIC\",\n  \"startDate\": \"{{startDate}}\",\n  \"endDate\": \"{{endDate}}\",\n  \"goalCount\": 30,\n  \"activityTemplate\": {\n    \"name\": \"Mindful minutes\",\n    \"category\": \"MINDFULNESS\",\n    \"frequency\": \"DAILY\",\n    \"preferredTime\": \"07:00\",\n    \"targetValue\": 10,\n    \"targetUnit\": \"min\"\n  },\n  \"autoJoin\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Challenge feed list",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('listed', () => pm.expect(pm.response.json().length).to.be.at.least(1));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/challenges?scope=all"
+          }
+        },
+        {
+          "name": "Challenge details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('I am a participant', () => pm.expect(pm.response.json().participants.map((p) => p.userId)).to.include(pm.collectionVariables.get('userId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/challenges/{{challengeId}}"
+          }
+        },
+        {
+          "name": "Leaderboard (Analytics Service)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/analytics/challenges/{{challengeId}}/leaderboard"
+          }
+        },
+        {
+          "name": "Community feed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/challenges/feed?limit=10"
+          }
+        },
+        {
+          "name": "My pending invites",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/challenges/invites?status=PENDING"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Integration Service - wearable events (EventBridge + Lambda)",
+      "description": "Connect a (simulated) FitPulse wearable; signed webhooks are stored in RDS, normalised by the partner-event-processor Lambda and become DONE occurrences.",
+      "item": [
+        {
+          "name": "Partner catalogue",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('4 providers', () => pm.expect(pm.response.json()).to.have.length(4));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/integrations/providers"
+          }
+        },
+        {
+          "name": "Connect FitPulse (steps -> Morning Run)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json();",
+                  "pm.test('webhook secret returned once', () => pm.expect(c.webhookSecret).to.be.a('string'));",
+                  "pm.collectionVariables.set('connectionId', c.id);",
+                  "pm.collectionVariables.set('webhookSecret', c.webhookSecret);",
+                  "pm.collectionVariables.set('webhookPath', c.webhookPath);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/integrations/connections",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"fitpulse\",\n  \"mappings\": [\n    {\n      \"metric\": \"steps\",\n      \"activityId\": \"{{activityId}}\",\n      \"threshold\": 8000\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Simulate a device event",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('webhook accepted', () => pm.expect(pm.response.json().ack.status).to.eql('RECEIVED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/integrations/connections/{{connectionId}}/simulate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"metric\": \"steps\",\n  \"value\": 10432\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Partner webhook (HMAC-signed, as a partner would call it)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const ts = Math.floor(Date.now() / 1000).toString();",
+                  "const body = JSON.stringify({ id: 'pm-' + pm.collectionVariables.get('runId'), kind: 'activity.summary', metric: 'steps', value: 9100, unit: 'count', recorded_at: new Date(Date.now() - 60000).toISOString(), device: { model: 'FitPulse 3' } });",
+                  "const sig = CryptoJS.HmacSHA256(ts + '.' + body, pm.collectionVariables.get('webhookSecret')).toString(CryptoJS.enc.Hex);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('webhookTimestamp', ts);",
+                  "pm.collectionVariables.set('webhookSignature', 'sha256=' + sig);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 202', () => pm.response.to.have.status(202));",
+                  "pm.test('stored as RECEIVED', () => pm.expect(pm.response.json().status).to.eql('RECEIVED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-habitloop-timestamp",
+                "value": "{{webhookTimestamp}}"
+              },
+              {
+                "key": "x-habitloop-signature",
+                "value": "{{webhookSignature}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/integrations/webhooks/fitpulse/{{connectionId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Replayed webhook is idempotent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('duplicate detected', () => pm.expect(pm.response.json().duplicate).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-habitloop-timestamp",
+                "value": "{{webhookTimestamp}}"
+              },
+              {
+                "key": "x-habitloop-signature",
+                "value": "{{webhookSignature}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/integrations/webhooks/fitpulse/{{connectionId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Tampered signature is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "x-habitloop-timestamp",
+                "value": "{{webhookTimestamp}}"
+              },
+              {
+                "key": "x-habitloop-signature",
+                "value": "sha256=0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/integrations/webhooks/fitpulse/{{connectionId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Partner event log (processed by the Lambda)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "const events = pm.response.json();",
+                  "const n = Number(pm.collectionVariables.get('pollCount') || 0);",
+                  "if (events.some((e) => e.status === 'RECEIVED') && n < 15) { pm.collectionVariables.set('pollCount', n + 1); postman.setNextRequest(pm.info.requestName); }",
+                  "else {",
+                  "  pm.collectionVariables.set('pollCount', 0);",
+                  "  pm.test('events NORMALIZED', () => pm.expect(events.filter((e) => e.status === 'NORMALIZED').length).to.be.at.least(2));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/integrations/events?limit=10"
+          }
+        },
+        {
+          "name": "Disconnect FitPulse",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/integrations/connections/{{connectionId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Sign out",
+      "description": "Revokes the refresh-token family.",
+      "item": [
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Refresh after logout is rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

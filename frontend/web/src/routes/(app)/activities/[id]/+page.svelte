@@ -3,7 +3,7 @@
   import type { SubmitFunction } from '$app/forms';
   import LogButtons from '#lib/components/LogButtons.svelte';
   import ScheduleFields from '#lib/components/ScheduleFields.svelte';
-  import { CATEGORY_META, WEEKDAYS, formatDate, formatDateTime, pct, scheduleText } from '#lib/format.ts';
+  import { CATEGORY_META, WEEKDAYS, days, formatDate, formatDateTime, pct, scheduleText } from '#lib/format.ts';
   import { useAppState } from '#lib/state/app-state.svelte.ts';
   import type { PageProps } from './$types';
 
@@ -86,7 +86,7 @@
 
   <section class="grid grid-4" aria-label="Activity statistics">
     <hl-stat-tile label="Completion" value={pct(data.stats?.completionRate)} hint={`${data.stats?.doneCount ?? 0} done · ${data.stats?.missedCount ?? 0} missed`} icon="✅"></hl-stat-tile>
-    <hl-stat-tile label="Current streak" value={`${data.stats?.currentStreak ?? 0} days`} hint={`Longest ${data.stats?.longestStreak ?? 0} days`} icon="🔥"></hl-stat-tile>
+    <hl-stat-tile label="Current streak" value={days(data.stats?.currentStreak)} hint={`Longest ${days(data.stats?.longestStreak)}`} icon="🔥"></hl-stat-tile>
     <hl-stat-tile label="Last 14 days" value={`${data.stats?.last14Done ?? 0}/${(data.stats?.last14Done ?? 0) + (data.stats?.last14Missed ?? 0)}`} hint="done / logged" icon="📆"></hl-stat-tile>
     <hl-stat-tile label="Last done" value={data.stats?.lastDoneDate ? formatDate(data.stats.lastDoneDate) : '–'} hint={a.today?.scheduled ? `Today: ${a.today.status ?? 'pending'}` : 'Not scheduled today'} icon="🕒"></hl-stat-tile>
   </section>

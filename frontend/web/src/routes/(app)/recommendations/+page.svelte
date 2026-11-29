@@ -124,7 +124,7 @@
           <div>
             <span class="label">Completion rate</span>
             <strong>{pct(r.currentCompletionRate)}</strong>
-            {#if r.expectedCompletionRate !== null}<span class="muted"> → expected </span><strong class="up">{pct(r.expectedCompletionRate)}</strong>{/if}
+            {#if r.expectedCompletionRate !== null}{' '}<span class="muted">→ expected</span>{' '}<strong class="up">{pct(r.expectedCompletionRate)}</strong>{/if}
           </div>
           <div>
             <span class="label">Based on</span>

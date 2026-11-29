@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CATEGORY_META, WEEKDAYS, formatDate, pct } from '#lib/format.ts';
+  import { CATEGORY_META, WEEKDAYS, days, formatDate, pct } from '#lib/format.ts';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -39,7 +39,7 @@
 
   <section class="grid grid-4" aria-label="Summary">
     <hl-stat-tile label={`Completion (${data.range}d)`} value={pct(rangeRate)} hint={`All time ${pct(data.summary?.completionRate)}`} icon="📈"></hl-stat-tile>
-    <hl-stat-tile label="Current streak" value={`${data.summary?.currentStreak ?? 0} days`} hint={`Best ${data.summary?.bestStreak ?? 0} days`} icon="🔥"></hl-stat-tile>
+    <hl-stat-tile label="Current streak" value={days(data.summary?.currentStreak)} hint={`Best ${days(data.summary?.bestStreak)}`} icon="🔥"></hl-stat-tile>
     <hl-stat-tile label="Total check-ins" value={data.summary?.totalDone ?? 0} hint={`${data.summary?.totalMissed ?? 0} missed`} icon="✅"></hl-stat-tile>
     <hl-stat-tile label="Active habits" value={data.summary?.activeActivities ?? 0} hint="tracked right now" icon="🌱"></hl-stat-tile>
   </section>
