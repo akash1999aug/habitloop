@@ -23,7 +23,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
     CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '${password}';
   ELSE
-    ALTER ROLE ${role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD '${password}';
+    -- password only: a non-superuser master (RDS) may not even mention SUPERUSER / BYPASSRLS in ALTER ROLE,
+    -- and the attributes were already set when the role was created
+    ALTER ROLE ${role} PASSWORD '${password}';
   END IF;
 END
 \$\$;

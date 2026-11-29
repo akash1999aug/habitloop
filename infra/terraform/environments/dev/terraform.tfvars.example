@@ -21,6 +21,7 @@ db_skip_final_snapshot      = true
 dynamodb_deletion_protection = false
 secret_recovery_window_days = 0
 enable_demo_tools           = true
+enable_api_docs             = true
 
 # ---- notifications ------------------------------------------------------------------------------
 alarm_email = "" # e.g. "you@example.com" (confirm the SNS e-mail subscription)

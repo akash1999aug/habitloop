@@ -64,14 +64,33 @@ export class SqsQueueSender implements QueueSender {
   }
 }
 
-/** Invokes a function through the Lambda Runtime Interface Emulator's HTTP endpoint. */
+/**
+ * Invokes a function through the Lambda Runtime Interface Emulator's HTTP endpoint.
+ *
+ * The RIE serves ONE invocation at a time: overlapping requests make it panic ("AlreadyReserved") and the
+ * container restarts, so every retry fails and events end up in the DLQ. Invocations are therefore queued per
+ * function URL. (Real Lambda scales out instead; the order of invocations is not part of the contract.)
+ */
 export class HttpLambdaInvoker implements LambdaInvoker {
+  /** Last queued invocation per function URL (settled = the function is idle). */
+  private readonly tails = new Map<string, Promise<void>>();
+
   constructor(
     private readonly timeoutMs = 60_000,
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
 
-  async invoke(url: string, payload: unknown): Promise<void> {
+  invoke(url: string, payload: unknown): Promise<void> {
+    const run = (this.tails.get(url) ?? Promise.resolve()).then(() => this.invokeOnce(url, payload));
+    const tail = run.catch(() => undefined);
+    this.tails.set(url, tail);
+    void tail.then(() => {
+      if (this.tails.get(url) === tail) this.tails.delete(url);
+    });
+    return run;
+  }
+
+  private async invokeOnce(url: string, payload: unknown): Promise<void> {
     const response = await this.fetchFn(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

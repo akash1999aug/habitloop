@@ -64,7 +64,8 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d integration_db"]
+      # over TCP: during initdb the entrypoint's temporary server listens on the unix socket only
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d integration_db"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -81,6 +82,12 @@ services:
       - dynamodb-data:/home/dynamodblocal/data
     ports:
       - "127.0.0.1:${DYNAMODB_PORT:-8000}:8000"
+    healthcheck:
+      # any HTTP answer (DynamoDB Local replies 400 to a bare GET) means it accepts requests
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:8000 || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
     networks: [habitloop]
 
   elasticmq:
@@ -202,7 +209,7 @@ services:
       STREAM_POLL_MS: "1500"
       SQS_QUEUE_URL: http://elasticmq:9324/000000000000/analytics-service-queue
     depends_on:
-      dynamodb: { condition: service_started }
+      dynamodb: { condition: service_healthy }
       eventbridge: { condition: service_healthy }
       elasticmq: { condition: service_started }
 
@@ -221,7 +228,7 @@ services:
       ACTIVITY_SERVICE_URL: http://activity-service:3002
       ANALYTICS_SERVICE_URL: http://analytics-service:3005
     depends_on:
-      dynamodb: { condition: service_started }
+      dynamodb: { condition: service_healthy }
       eventbridge: { condition: service_healthy }
       elasticmq: { condition: service_started }
 
@@ -235,7 +242,10 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
-      ORIGIN: http://localhost:${GATEWAY_PORT:-8080}
+      # public origin = X-Forwarded-Proto/-Host set by the nginx gateway (this port is not published), so the site
+      # works as localhost, 127.0.0.1 or a VM address alike; AWS pins ORIGIN to the CloudFront URL instead
+      PROTOCOL_HEADER: x-forwarded-proto
+      HOST_HEADER: x-forwarded-host
       USER_SERVICE_URL: http://user-service:3001
       ACTIVITY_SERVICE_URL: http://activity-service:3002
       CHALLENGE_SERVICE_URL: http://challenge-service:3003

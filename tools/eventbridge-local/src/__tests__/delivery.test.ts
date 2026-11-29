@@ -155,9 +155,9 @@ describe('HttpLambdaInvoker', () => {
   const invokerFor = (response: Response) => new HttpLambdaInvoker(1000, async () => response);
 
   it('accepts a 2xx response with a normal payload', async () => {
-    await invokerFor(Response.json({ status: 'normalized' })).invoke(LAMBDA_URL, envelope);
-    await invokerFor(new Response('null', { status: 200 })).invoke(LAMBDA_URL, envelope);
-    await invokerFor(new Response('', { status: 202 })).invoke(LAMBDA_URL, envelope);
+    await assert.doesNotReject(invokerFor(Response.json({ status: 'normalized' })).invoke(LAMBDA_URL, envelope));
+    await assert.doesNotReject(invokerFor(new Response('null', { status: 200 })).invoke(LAMBDA_URL, envelope));
+    await assert.doesNotReject(invokerFor(new Response('', { status: 202 })).invoke(LAMBDA_URL, envelope));
   });
 
   it('treats a 200 response carrying errorType / errorMessage as a failed invocation', async () => {
@@ -184,6 +184,33 @@ describe('HttpLambdaInvoker', () => {
     assert.equal(seen?.url, LAMBDA_URL);
     assert.equal(seen?.init?.method, 'POST');
     assert.deepEqual(JSON.parse(String(seen?.init?.body)), envelope);
+  });
+
+  it('never overlaps invocations of the same function (the RIE serves one at a time)', async () => {
+    const active = new Map<string, number>();
+    const peak = new Map<string, number>();
+    const order: number[] = [];
+    const invoker = new HttpLambdaInvoker(1000, async (url, init) => {
+      const key = String(url);
+      active.set(key, (active.get(key) ?? 0) + 1);
+      peak.set(key, Math.max(peak.get(key) ?? 0, active.get(key) ?? 0));
+      await new Promise((r) => setTimeout(r, 5));
+      active.set(key, (active.get(key) ?? 1) - 1);
+      const n = (JSON.parse(String(init?.body)) as { n: number }).n;
+      order.push(n);
+      return n === 2 ? new Response('Bad Gateway', { status: 502 }) : Response.json({ status: 'ok' });
+    });
+    const OTHER_URL = 'http://other-lambda:8080/2015-03-31/functions/function/invocations';
+    const results = await Promise.allSettled([
+      ...[0, 1, 2, 3, 4].map((n) => invoker.invoke(LAMBDA_URL, { n })),
+      invoker.invoke(OTHER_URL, { n: 99 }),
+    ]);
+    assert.equal(peak.get(LAMBDA_URL), 1, 'one invocation at a time per function');
+    assert.deepEqual(order.filter((n) => n !== 99), [0, 1, 2, 3, 4], 'FIFO per function');
+    // a failed invocation rejects only its own caller and does not block the queue
+    assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'fulfilled']);
+    // different functions are independent: the other URL did not wait for the whole queue
+    assert.ok(order.indexOf(99) < 4, `other function ran concurrently (order ${order.join(',')})`);
   });
 });
 

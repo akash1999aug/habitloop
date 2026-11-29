@@ -69,7 +69,8 @@ run "service_configuration" {
       output.service_environment["user-service"]["NODE_ENV"] == "production" &&
       output.service_environment["user-service"]["SERVICE_VERSION"] == "test" &&
       output.service_environment["user-service"]["LOG_LEVEL"] == "info" &&
-      output.service_environment["user-service"]["TRUST_PROXY_HOPS"] == "2"
+      output.service_environment["user-service"]["TRUST_PROXY_HOPS"] == "2" &&
+      output.service_environment["user-service"]["SWAGGER_ENABLED"] == "true"
     )
     error_message = "user-service environment does not match the specification."
   }

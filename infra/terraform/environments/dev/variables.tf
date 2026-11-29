@@ -204,6 +204,12 @@ variable "enable_demo_tools" {
   default     = true
 }
 
+variable "enable_api_docs" {
+  description = "Serve the Swagger UI / OpenAPI JSON of every service (/api/<service>/docs) through CloudFront. Disable in production."
+  type        = bool
+  default     = true
+}
+
 # ----- data & messaging -----------------------------------------------------------------------------
 variable "db_engine_version" {
   description = "PostgreSQL engine version (bare major = latest minor)."

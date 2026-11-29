@@ -25,6 +25,7 @@ locals {
     JWT_AUDIENCE    = "habitloop"
     # CloudFront + ALB append to X-Forwarded-For: trust exactly these 2 hops so req.ip is the real client
     TRUST_PROXY_HOPS = "2"
+    SWAGGER_ENABLED  = tostring(var.enable_api_docs)
   }
 
   # Postgres services: connection settings (user / password come from Secrets Manager below).
