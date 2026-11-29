@@ -63,6 +63,8 @@ export interface BaseConfig {
 }
 
 export function loadBaseConfig(serviceName: string, defaultPort: number): BaseConfig {
+  // make the service name available to loggers created during module construction
+  process.env.SERVICE_NAME = serviceName;
   const awsEndpoint = envOptional('AWS_ENDPOINT_URL');
   return {
     serviceName,
