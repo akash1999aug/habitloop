@@ -7,7 +7,7 @@ WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY tools/seed/package.json tools/seed/
-RUN npm ci --workspace @habitloop/contracts --workspace @habitloop/seed --include-workspace-root=false --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --fetch-retries=5 --fetch-retry-maxtimeout=120000 --workspace @habitloop/contracts --workspace @habitloop/seed --include-workspace-root=false --no-audit --no-fund
 COPY packages/contracts packages/contracts
 COPY tools/seed tools/seed
 RUN npm run build --workspace @habitloop/contracts --workspace @habitloop/seed

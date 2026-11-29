@@ -13,7 +13,7 @@ WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY lambdas/partner-event-processor/package.json lambdas/partner-event-processor/
-RUN npm ci --workspace @habitloop/partner-event-processor --include-workspace-root=false
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --fetch-retries=5 --fetch-retry-maxtimeout=120000 --workspace @habitloop/partner-event-processor --include-workspace-root=false
 
 COPY packages/contracts packages/contracts
 COPY lambdas/partner-event-processor lambdas/partner-event-processor

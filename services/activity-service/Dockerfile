@@ -27,13 +27,13 @@ COPY frontend/web/package.json frontend/web/
 # Production dependencies of this service only
 # ---------------------------------------------------------------------------------------------
 FROM manifests AS prod-deps
-RUN npm ci --omit=dev --workspace @habitloop/activity-service --include-workspace-root=false --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --fetch-retries=5 --fetch-retry-maxtimeout=120000 --omit=dev --workspace @habitloop/activity-service --include-workspace-root=false --no-audit --no-fund
 
 # ---------------------------------------------------------------------------------------------
 # Compile shared packages + service
 # ---------------------------------------------------------------------------------------------
 FROM manifests AS build
-RUN npm ci --workspace @habitloop/contracts --workspace @habitloop/common --workspace @habitloop/activity-service \
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --fetch-retries=5 --fetch-retry-maxtimeout=120000 --workspace @habitloop/contracts --workspace @habitloop/common --workspace @habitloop/activity-service \
       --include-workspace-root=false --no-audit --no-fund
 COPY packages/contracts packages/contracts
 COPY packages/common packages/common

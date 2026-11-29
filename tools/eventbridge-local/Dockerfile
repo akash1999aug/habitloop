@@ -10,14 +10,14 @@ FROM node:24-alpine AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY tools/eventbridge-local/package.json tools/eventbridge-local/
-RUN npm ci --workspace @habitloop/eventbridge-local --include-workspace-root=false --omit=dev
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --fetch-retries=5 --fetch-retry-maxtimeout=120000 --workspace @habitloop/eventbridge-local --include-workspace-root=false --omit=dev
 
 # ---- build: full install (TypeScript) + compile -----------------------------------------------------
 FROM node:24-alpine AS build
 WORKDIR /repo
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY tools/eventbridge-local/package.json tools/eventbridge-local/
-RUN npm ci --workspace @habitloop/eventbridge-local --include-workspace-root=false
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --fetch-retries=5 --fetch-retry-maxtimeout=120000 --workspace @habitloop/eventbridge-local --include-workspace-root=false
 COPY tools/eventbridge-local tools/eventbridge-local
 RUN npm run build -w @habitloop/eventbridge-local
 

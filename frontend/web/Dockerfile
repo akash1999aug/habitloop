@@ -10,7 +10,7 @@ COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/ui/package.json packages/ui/
 COPY frontend/web/package.json frontend/web/
-RUN npm ci --workspace @habitloop/contracts --workspace @habitloop/ui --workspace @habitloop/web \
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --fetch-retries=5 --fetch-retry-maxtimeout=120000 --workspace @habitloop/contracts --workspace @habitloop/ui --workspace @habitloop/web \
       --include-workspace-root=false --no-audit --no-fund
 COPY packages/contracts packages/contracts
 COPY packages/ui packages/ui
