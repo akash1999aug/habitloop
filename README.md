@@ -5,7 +5,8 @@
 Users track habits, join public or private challenges, connect wearables or partner apps, and get timing and
 frequency recommendations based on when they actually follow through. HabitLoop is built as six NestJS
 microservices, an event-driven integration pipeline (EventBridge, Lambda and SQS) and a SvelteKit front end
-that uses reusable Lit components. It runs fully locally with Docker Compose, and Terraform deploys it to AWS.
+that uses reusable Lit components. It runs fully locally with Docker Compose, and its Terraform stack (validated offline, not yet applied to an AWS
+account) deploys it to AWS.
 
 ![HabitLoop dashboard](docs/screenshots/walkthrough/16-dashboard-device-sync.png)
 
@@ -19,7 +20,7 @@ that uses reusable Lit components. It runs fully locally with Docker Compose, an
 | 4 | API documentation: OpenAPI/Swagger specs and a Postman collection, including the Recommendation Service | [docs/api](docs/api/README.md): 6 OpenAPI specs, a Postman collection and environments |
 | 5 | User walkthrough: the end-to-end scenario | [docs/walkthrough.md](docs/walkthrough.md) (17 screenshots) |
 | 6 | Network architecture diagram | [docs/diagrams/network-architecture.drawio](docs/diagrams/network-architecture.drawio) (draw.io) · [PNG](docs/diagrams/network-architecture.png) |
-| 7 | Cloud deployment documentation | [docs/cloud-deployment.md](docs/cloud-deployment.md) · [infra/terraform](infra/terraform/README.md) |
+| 7 | Cloud deployment documentation | [docs/cloud-deployment.md](docs/cloud-deployment.md) (14 evidence screenshots of the verified local stack and Terraform) · [infra/terraform](infra/terraform/README.md) |
 
 ## Contents
 
@@ -397,6 +398,9 @@ drive the emulators and a local browser directly). The Postman collection reprod
 
 ## 6. Limitations and next steps
 
+- The Terraform stack is validated offline but has not been applied to an AWS account yet, so the deployment
+  evidence consists of the verified local equivalent and the Terraform checks; AWS console screenshots follow a real
+  `deploy.sh` run.
 - Partner OAuth is simulated: connecting issues a per-connection signing secret, and providers are mocks with realistic payloads.
 - No email delivery. Invites appear in the in-app inbox.
 - Recommendation acceptance and dismissal publish events best-effort, since DynamoDB has no outbox. A DynamoDB Streams-based outbox would make this exactly as reliable as the Postgres services.

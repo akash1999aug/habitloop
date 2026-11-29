@@ -1,15 +1,16 @@
 # Cloud deployment (AWS)
 
-This document explains how HabitLoop is deployed to AWS, how to verify each part of the deployment, and which
-console screenshots document it. The infrastructure is entirely **Terraform**
+This document explains how HabitLoop is deployed to AWS, how to verify each part of the deployment, and what
+evidence documents it. The infrastructure is entirely **Terraform**
 ([infra/terraform](../infra/terraform/README.md)). One script deploys it, and GitHub Actions can take over
 continuous delivery.
 
-> **Status.** The Terraform code is complete and validated offline: `terraform fmt -check`, `terraform validate`,
-> and `terraform test`, which plans the whole stack against mocked providers. The application images are the
-> same ones verified locally. The screenshots below are placeholders: run the deployment in your AWS account,
-> then replace each file in `docs/screenshots/aws/` with a console screenshot of the same name. The gallery
-> updates automatically.
+> **Status.** The Terraform code is complete and validated offline (`terraform fmt -check`, `terraform validate`
+> and `terraform test`, which plans the whole stack against mocked providers), but it has **not yet been applied to
+> an AWS account**. Section 4 therefore shows real screenshots of what was verified: the local equivalent of the
+> stack (the same container images and event routing, with stand-ins for the managed services) and the Terraform
+> checks. AWS console screenshots can be added after a real deployment
+> ([checklist](../infra/terraform/README.md#10-screenshots-to-capture-for-the-cloud-deployment-documentation)).
 
 ## 1. What gets deployed
 
@@ -106,53 +107,102 @@ community into AWS (`--no-deps` keeps the local stack from starting).
   in `terraform.tfvars` (it drives `SWAGGER_ENABLED`) to hide it in production, together with `enable_demo_tools = false`.
 - **Teardown:** `infra/scripts/destroy.sh`.
 
-## 4. Deployment evidence (console screenshots)
+## 4. Deployment evidence
 
-| # | Service | What the screenshot shows | File |
+All screenshots in this section are real, but **none of them is an AWS Console view: no AWS resources were created**.
+They were captured on 2026-11-29 from a clean export of the repository running with `docker compose up --build`
+(demo seed and a Newman run applied), and from the Terraform code that deploys the AWS stack. Each one is mapped to
+the AWS service it stands in for.
+
+- Rows 1, 2, 5, 6 and 13 are raw command output shown under the exact command.
+- Rows 3, 7, 9, 11 and 14 are tables built by small helper scripts: HTTP requests, AWS SDK queries against the local
+  stand-ins, the emulator's event log and the `.tf` files.
+- Rows 8, 10 and 12 combine a raw command with such a table (`rules.json`, or JSON log lines with key fields shown).
+- Row 4 is a browser screenshot.
+- The first line of each capture says what was queried.
+
+The gateway was published on port 18080, and the other host ports were moved too, because 8080 was already taken on
+the capture machine (`GATEWAY_PORT`, `POSTGRES_PORT`, ... in `.env`).
+
+| # | AWS service (Terraform module) | Local evidence | Screenshot |
 |---|---|---|---|
-| 1 | ECS | cluster services: 7 services ACTIVE, desired = running | `aws-01-ecs-services.png` |
-| 2 | ECS | one service: tasks, Service Connect, auto scaling policies | `aws-02-ecs-service-detail.png` |
-| 3 | ECR | 8 repositories, tagged image, scan results, immutable tags | `aws-03-ecr.png` |
-| 4 | CloudFront | origins (S3 + OAC, ALB + header), behaviors, HTTPS | `aws-04-cloudfront.png` |
-| 5 | S3 | `_app/immutable/*` objects, Block Public Access, OAC-only policy | `aws-05-s3.png` |
-| 6 | ALB | listener rules (path routing, default 403) | `aws-06-alb.png` |
-| 7 | ALB | target groups, all targets healthy | `aws-07-target-groups.png` |
-| 8 | RDS | PostgreSQL 17, encrypted, private, rds-sg, force SSL | `aws-08-rds.png` |
-| 9 | DynamoDB | both tables: on-demand, TTL, PITR (+ item explorer) | `aws-09-dynamodb.png` |
-| 10 | EventBridge | bus `habitloop-events`, 11 rules, targets, archive | `aws-10-eventbridge-rules.png` |
-| 11 | Lambda | image config, async retries + DLQ destination, monitoring | `aws-11-lambda.png` |
-| 12 | SQS | consumer queues + DLQs, redrive and access policy | `aws-12-sqs.png` |
-| 13 | Secrets Manager | `habitloop/dev/*` secrets, task definition `valueFrom` | `aws-13-secrets-manager.png` |
-| 14 | IAM | task + execution role of one service (least privilege) | `aws-14-iam.png` |
-| 15 | CloudWatch | `habitloop-dev-overview` dashboard | `aws-15-cloudwatch-dashboard.png` |
-| 16 | CloudWatch | alarms list, log groups, metric filters | `aws-16-cloudwatch-alarms.png` |
-| 17 | VPC | resource map: 3 tiers × 2 AZs, route tables, NACLs, NAT, endpoints | `aws-17-vpc.png` |
-| 18 | Security groups | alb-sg (CloudFront prefix list), app-sg, rds-sg | `aws-18-security-groups.png` |
-| 19 | Application | HabitLoop on the CloudFront HTTPS URL, live dashboard update | `aws-19-app-on-cloudfront.png` |
+| 1 | ECS on Fargate (`ecs-cluster`, `ecs-service`) | 13 containers. The 7 that run as ECS services on AWS (web and 6 microservices) use the same images; the rest stand in for ALB, RDS, DynamoDB, SQS, EventBridge and Lambda. Every container that defines a health check is healthy | [local-01](screenshots/deployment/local-01-services.png) |
+| 2 | ECR (`ecr`) | the 8 images `push-images.sh` builds and pushes (6 services, web, Lambda), here tagged `local` instead of the git SHA | [local-02](screenshots/deployment/local-02-images.png) |
+| 3 | ALB path rules (`alb`, `ecs-service`) | nginx gateway with the same `/api/<service>` path rules. Internal routes are never forwarded: nginx answers 404, and on AWS no ALB rule matches them, so the default action returns 403 | [local-03](screenshots/deployment/local-03-gateway-routing.png) |
+| 4 | ALB rule → Recommendation Service | its Swagger UI loaded through the gateway at localhost:18080; the Servers list shows the documented default, 8080 | [local-04](screenshots/deployment/local-04-swagger-recommendations.png) |
+| 5 | RDS PostgreSQL 17 (`data`, `db-bootstrap`) | one database and one role per Postgres-backed service (user, activity, challenge, integration; analytics and recommendation use DynamoDB). Each role is non-superuser without BYPASSRLS, and only the owner has CONNECT. The same init script runs in the db-bootstrap task | [local-05](screenshots/deployment/local-05-postgres-databases-roles.png) |
+| 6 | RDS: tenant isolation | forced row-level security on the Activity Service tables. As the service's own role, a query sees 0 rows without a tenant, 19 for one tenant and 3 for another | [local-06](screenshots/deployment/local-06-postgres-rls.png) |
+| 7 | DynamoDB (`data`) | DynamoDB Local with the same key schema, TTL attribute and on-demand billing as the Terraform tables (named `habitloop-dev-*` on AWS); items by type and one user summary item | [local-07](screenshots/deployment/local-07-dynamodb.png) |
+| 8 | EventBridge rules (`messaging`) | the emulator loaded the 10 local rules of `infra/events/rules.json`. Terraform turns the same file into the 11 AWS rules (one is AWS-only) | [local-08](screenshots/deployment/local-08-eventbridge-rules.png) |
+| 9 | EventBridge deliveries | event log of the emulator: matched rules and delivered targets, with 0 failed deliveries among the 200 most recent events. Only ActivityLogged events with a challengeId match `challenge-checkins-to-challenge` | [local-09](screenshots/deployment/local-09-eventbridge-events.png) |
+| 10 | Lambda (`lambda`) | the partner-event-processor image on the AWS Lambda Runtime Interface Emulator: invocation records, the events it normalised, and the emulator's successful invocations. The emulator does not enforce memory; on AWS the function has 256 MB and a 15 s timeout | [local-10](screenshots/deployment/local-10-lambda.png) |
+| 11 | SQS and DLQs (`messaging`) | ElasticMQ: 5 consumer queues and 6 DLQs, redrive after 5 receives, no message left in any queue | [local-11](screenshots/deployment/local-11-sqs.png) |
+| 12 | CloudWatch Logs (`ecs-service`, `observability`) | structured JSON logs of all services: one request id followed from the Activity Service, through EventBridge and SQS, to the Challenge, Analytics and Recommendation services | [local-12](screenshots/deployment/local-12-request-trace.png) |
+| 13 | Whole stack (all modules) | `terraform fmt`, `validate` and the plan tests. Among other things they check 7 ECS services, 8 ECR repositories, 11 EventBridge rules from `rules.json`, 5 consumer queues, two subnets per tier, HTTPS on the ALB with a domain, and each service's environment and Secrets Manager secrets | [iac-13](screenshots/deployment/iac-13-terraform-checks.png) |
+| 14 | Whole stack (all modules) | the 158 resource blocks declared per module (the separate bootstrap stack for the state bucket is not included) | [iac-14](screenshots/deployment/iac-14-terraform-inventory.png) |
+
+Some services have no meaningful local stand-in. They are evidenced only by the Terraform code, which
+`terraform validate` accepts and the plan tests plan without errors, and by the inventory in row 14:
+- CloudFront and S3 (`frontend`). Locally the gateway serves the web app; see the [walkthrough screenshots](walkthrough.md).
+- The VPC with its NACLs, security groups and endpoints (`network`, `security`, `vpc-endpoints`); see the
+  [network diagram](diagrams/network-architecture.png).
+- Secrets Manager and IAM (`secrets`, `ecs-service`). Locally, secrets come from `.env`.
+- The CloudWatch dashboard, alarms and SNS (`observability`).
 
 ### Gallery
 
-![ECS services](screenshots/aws/aws-01-ecs-services.png)
-![ECS service detail](screenshots/aws/aws-02-ecs-service-detail.png)
-![ECR](screenshots/aws/aws-03-ecr.png)
-![CloudFront](screenshots/aws/aws-04-cloudfront.png)
-![S3](screenshots/aws/aws-05-s3.png)
-![ALB rules](screenshots/aws/aws-06-alb.png)
-![Target groups](screenshots/aws/aws-07-target-groups.png)
-![RDS](screenshots/aws/aws-08-rds.png)
-![DynamoDB](screenshots/aws/aws-09-dynamodb.png)
-![EventBridge rules](screenshots/aws/aws-10-eventbridge-rules.png)
-![Lambda](screenshots/aws/aws-11-lambda.png)
-![SQS](screenshots/aws/aws-12-sqs.png)
-![Secrets Manager](screenshots/aws/aws-13-secrets-manager.png)
-![IAM](screenshots/aws/aws-14-iam.png)
-![CloudWatch dashboard](screenshots/aws/aws-15-cloudwatch-dashboard.png)
-![CloudWatch alarms](screenshots/aws/aws-16-cloudwatch-alarms.png)
-![VPC](screenshots/aws/aws-17-vpc.png)
-![Security groups](screenshots/aws/aws-18-security-groups.png)
-![App on CloudFront](screenshots/aws/aws-19-app-on-cloudfront.png)
+**1. Local Docker Compose stack:** 13 containers, all up; every container with a health check is healthy.
+![Docker Compose stack](screenshots/deployment/local-01-services.png)
 
-## 5. Security checklist (as deployed)
+**2. Local images:** the 8 images `push-images.sh` pushes to ECR.
+![Images](screenshots/deployment/local-02-images.png)
+
+**3. Local nginx gateway (ALB path-rule equivalent):** real requests; the OpenAPI title shows which service answered.
+![Gateway routing](screenshots/deployment/local-03-gateway-routing.png)
+
+**4. Recommendation Service API through the gateway:** its Swagger UI.
+![Recommendation Service Swagger UI](screenshots/deployment/local-04-swagger-recommendations.png)
+
+**5. Local PostgreSQL 17 (RDS equivalent):** one database and one least-privilege role per Postgres-backed service.
+![Databases and roles](screenshots/deployment/local-05-postgres-databases-roles.png)
+
+**6. Tenant isolation:** row-level security policies and their effect as the service's own role.
+![Row-level security](screenshots/deployment/local-06-postgres-rls.png)
+
+**7. DynamoDB Local:** tables, TTL, items by type and one analytics summary item.
+![DynamoDB Local](screenshots/deployment/local-07-dynamodb.png)
+
+**8. EventBridge emulator: rules:** loaded from `infra/events/rules.json`, including the challenge check-in filter.
+![EventBridge emulator rules](screenshots/deployment/local-08-eventbridge-rules.png)
+
+**9. EventBridge emulator: deliveries:** recent events with their matched rules and delivery results.
+![EventBridge emulator events](screenshots/deployment/local-09-eventbridge-events.png)
+
+**10. Lambda Runtime Interface Emulator:** partner-event-processor invocations, the normalised events and the emulator's invocations of the function.
+![Lambda Runtime Interface Emulator](screenshots/deployment/local-10-lambda.png)
+
+**11. ElasticMQ (SQS equivalent):** queues and dead-letter queues with their redrive policy.
+![ElasticMQ queues](screenshots/deployment/local-11-sqs.png)
+
+**12. Local JSON logs (CloudWatch Logs equivalent):** one request id across four services.
+![Request trace](screenshots/deployment/local-12-request-trace.png)
+
+**13. Terraform checks:** formatting, validation and whole-stack plan tests.
+![Terraform checks](screenshots/deployment/iac-13-terraform-checks.png)
+
+**14. Terraform inventory:** resources declared per module.
+![Terraform inventory](screenshots/deployment/iac-14-terraform-inventory.png)
+
+### After a real AWS deployment
+
+Run `infra/scripts/deploy.sh` (section 3). Then capture every console screenshot listed in
+[infra/terraform/README.md §10](../infra/terraform/README.md#10-screenshots-to-capture-for-the-cloud-deployment-documentation):
+ECS, ECR, CloudFront, S3, ALB, RDS, DynamoDB, EventBridge, Lambda, SQS, Secrets Manager, IAM, CloudWatch, VPC,
+security groups, SNS and the running application on the CloudFront URL. Add them to this section.
+
+## 5. Security checklist (Terraform configuration)
+
+Implemented in the Terraform code and planned by `terraform test`; not yet observed on a live account.
 
 - [x] Only CloudFront is publicly reachable. The ALB accepts CloudFront's origin-facing prefix list plus a secret header; ECS tasks and RDS sit in private subnets.
 - [x] The data tier has no route to the internet. RDS accepts 5432 only from the application security group, and SSL is enforced.
