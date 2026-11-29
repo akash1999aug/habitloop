@@ -1,0 +1,11 @@
+# Copy to backend.hcl and fill in the values printed by `terraform output` of infra/terraform/bootstrap.
+#   cp backend.hcl.example backend.hcl
+#   terraform init -backend-config=backend.hcl
+bucket  = "habitloop-tfstate-123456789012-us-east-1"
+key     = "habitloop/dev/terraform.tfstate"
+region  = "us-east-1"
+encrypt = true
+
+# S3-native state locking (Terraform >= 1.10): writes <key>.tflock next to the state object.
+# No DynamoDB lock table is needed any more.
+use_lockfile = true

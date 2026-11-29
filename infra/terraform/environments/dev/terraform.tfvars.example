@@ -1,0 +1,44 @@
+# Copy to terraform.tfvars (git-ignored) and adjust. Every variable except image_tag has a default.
+# image_tag is passed by infra/scripts/deploy.sh (-var image_tag=<git sha>) - do not set it here
+# (ECR tags are immutable, so every deployment needs a new value).
+
+project     = "habitloop"
+environment = "dev"
+aws_region  = "us-east-1"
+
+# ---- cost / availability knobs ---------------------------------------------------------------
+single_nat_gateway         = true  # false = one NAT gateway per AZ (HA, +USD 33/month each)
+enable_interface_endpoints = false # true = PrivateLink for ECR/Logs/Secrets/SQS/Events/STS (~USD 100/month)
+db_instance_class          = "db.t4g.micro"
+db_multi_az                = false
+enable_fargate_spot        = false
+desired_count              = 1
+autoscaling_max_capacity   = 4
+
+# ---- production hardening (leave as is for a classroom / demo environment) --------------------
+db_deletion_protection      = false
+db_skip_final_snapshot      = true
+dynamodb_deletion_protection = false
+secret_recovery_window_days = 0
+enable_demo_tools           = true
+
+# ---- notifications ------------------------------------------------------------------------------
+alarm_email = "" # e.g. "you@example.com" (confirm the SNS e-mail subscription)
+
+# ---- optional: custom domain + end-to-end HTTPS --------------------------------------------------
+# Without these the site is served from https://dxxxxxxxx.cloudfront.net and CloudFront talks HTTP to
+# the ALB over the AWS network (the ALB only accepts CloudFront + the secret origin header).
+# With a public Route 53 zone Terraform issues the certificates and creates the DNS records itself:
+#
+# domain_name            = "habitloop.example.com"
+# route53_zone_id        = "Z0123456789ABCDEFGHIJ"
+# alb_origin_domain_name = "origin.habitloop.example.com"   # CloudFront -> ALB over HTTPS
+#
+# Bring-your-own certificates instead:
+# cloudfront_certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/..."   # must be in us-east-1
+# alb_certificate_arn        = "arn:aws:acm:us-east-1:123456789012:certificate/..."   # regional, covers alb_origin_domain_name
+
+# ---- optional: GitHub Actions OIDC deploy role -----------------------------------------------------
+# create_github_oidc_role = true
+# github_repository       = "akash1999aug/habitloop"
+# terraform_state_bucket  = "habitloop-tfstate-123456789012-us-east-1"

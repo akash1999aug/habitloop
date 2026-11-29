@@ -35,3 +35,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.log
+
+# terraform backend config (generated per environment)
+infra/terraform/**/backend.hcl

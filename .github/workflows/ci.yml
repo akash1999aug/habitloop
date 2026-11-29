@@ -1,0 +1,124 @@
+name: CI
+
+# Build + test the monorepo, validate the Terraform code and make sure every image still builds.
+# Nothing is pushed or deployed here (see deploy.yml).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build, test, typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build all workspaces
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Typecheck the web app
+        run: npm run typecheck -w @habitloop/web
+
+  terraform:
+    name: Terraform (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - infra/terraform/bootstrap
+          - infra/terraform/environments/dev
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Format check (whole tree)
+        run: terraform fmt -check -recursive
+        working-directory: infra/terraform
+
+      - name: Init (no backend, no credentials needed)
+        run: terraform init -backend=false -input=false
+        working-directory: ${{ matrix.dir }}
+
+      - name: Validate
+        run: terraform validate
+        working-directory: ${{ matrix.dir }}
+
+      # Mocked-provider plan of the whole stack (module wiring, rules.json fan-out, dependency cycles).
+      - name: Plan test with mocked providers
+        if: matrix.dir == 'infra/terraform/environments/dev'
+        run: terraform test
+        working-directory: ${{ matrix.dir }}
+
+  scripts:
+    name: Deployment scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Bash syntax check
+        run: |
+          for f in infra/scripts/*.sh infra/terraform/modules/db-bootstrap/prelude.sh; do
+            bash -n "$f"
+          done
+
+      - name: ShellCheck (errors only)
+        run: shellcheck --severity=error infra/scripts/*.sh infra/terraform/modules/db-bootstrap/prelude.sh
+
+  docker:
+    name: Docker build (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: user-service, dockerfile: services/user-service/Dockerfile }
+          - { image: activity-service, dockerfile: services/activity-service/Dockerfile }
+          - { image: challenge-service, dockerfile: services/challenge-service/Dockerfile }
+          - { image: integration-service, dockerfile: services/integration-service/Dockerfile }
+          - { image: analytics-service, dockerfile: services/analytics-service/Dockerfile }
+          - { image: recommendation-service, dockerfile: services/recommendation-service/Dockerfile }
+          - { image: web, dockerfile: frontend/web/Dockerfile }
+          - { image: partner-event-processor, dockerfile: lambdas/partner-event-processor/Dockerfile }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build (no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          provenance: false
+          tags: habitloop/${{ matrix.image }}:ci
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max

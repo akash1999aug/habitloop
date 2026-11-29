@@ -1,0 +1,194 @@
+name: Deploy to AWS
+
+# Continuous delivery of an EXISTING stack (create it once with infra/scripts/deploy.sh, see
+# infra/terraform/README.md). On every push to main that touches deployable code - or on demand -
+# the pipeline
+#   1. builds the 8 images and pushes them to ECR with the commit SHA as the (immutable) tag,
+#   2. runs `terraform apply -var image_tag=<sha>` (new task definitions + Lambda image, ECS rolls the
+#      services with the deployment circuit breaker as safety net),
+#   3. uploads the SvelteKit static assets to S3 and invalidates CloudFront.
+#
+# Authentication: GitHub OIDC -> IAM role (no stored AWS keys). Required repository configuration:
+#   secrets.AWS_DEPLOY_ROLE_ARN   output github_deploy_role_arn (create_github_oidc_role = true)
+#   vars.TF_STATE_BUCKET          Terraform state bucket (bootstrap output state_bucket)
+#   vars.AWS_REGION               optional, default us-east-1
+#   vars.TF_VARS                  optional: the content of your terraform.tfvars (domain, alarm e-mail, ...)
+on:
+  workflow_dispatch:
+    inputs:
+      skip_assets:
+        description: "Skip the S3 sync / CloudFront invalidation"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "services/**"
+      - "lambdas/**"
+      - "frontend/**"
+      - "packages/**"
+      - "infra/terraform/**"
+      - "infra/events/**"
+      - "infra/local/postgres/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/deploy.yml"
+
+# Never run two deployments of the same environment at once; let a running one finish.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  id-token: write # request the OIDC token
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  ECR_PREFIX: habitloop
+  TF_DIR: infra/terraform/environments/dev
+
+jobs:
+  images:
+    name: Push image (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { image: user-service, dockerfile: services/user-service/Dockerfile }
+          - { image: activity-service, dockerfile: services/activity-service/Dockerfile }
+          - { image: challenge-service, dockerfile: services/challenge-service/Dockerfile }
+          - { image: integration-service, dockerfile: services/integration-service/Dockerfile }
+          - { image: analytics-service, dockerfile: services/analytics-service/Dockerfile }
+          - { image: recommendation-service, dockerfile: services/recommendation-service/Dockerfile }
+          - { image: web, dockerfile: frontend/web/Dockerfile }
+          - { image: partner-event-processor, dockerfile: lambdas/partner-event-processor/Dockerfile }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # ECR tags are immutable: a re-run for the same commit must not push the same tag again.
+      - name: Does the tag already exist?
+        id: exists
+        run: |
+          if aws ecr describe-images --repository-name "${ECR_PREFIX}/${{ matrix.image }}" \
+               --image-ids imageTag="${{ github.sha }}" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.exists.outputs.found != 'true'
+
+      - name: Build and push
+        if: steps.exists.outputs.found != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          provenance: false # Lambda cannot run OCI image indexes / attestation manifests
+          platforms: linux/amd64
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_PREFIX }}/${{ matrix.image }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+  deploy:
+    name: Terraform apply + frontend assets
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false # keeps `terraform output -raw` clean
+
+      - name: Write terraform.tfvars from the TF_VARS repository variable
+        env:
+          TF_VARS: ${{ vars.TF_VARS }}
+        run: |
+          if [ -n "${TF_VARS}" ]; then
+            printf '%s\n' "${TF_VARS}" > "${TF_DIR}/terraform.tfvars"
+          fi
+
+      - name: Terraform init (S3 backend)
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=habitloop/dev/terraform.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: Terraform apply (image_tag = commit SHA)
+        run: terraform apply -input=false -auto-approve -var "image_tag=${{ github.sha }}"
+        working-directory: ${{ env.TF_DIR }}
+
+      - name: Read outputs
+        id: tf
+        working-directory: ${{ env.TF_DIR }}
+        run: |
+          {
+            echo "cluster=$(terraform output -raw ecs_cluster_name)"
+            echo "bucket=$(terraform output -raw frontend_bucket)"
+            echo "distribution=$(terraform output -raw cloudfront_distribution_id)"
+            echo "app_url=$(terraform output -raw app_url)"
+            echo "services=$(terraform output -json ecs_service_names | tr -d '[]\" \n' | tr ',' ' ')"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Wait until every ECS service is stable
+        run: aws ecs wait services-stable --cluster "${{ steps.tf.outputs.cluster }}" --services ${{ steps.tf.outputs.services }}
+
+      - uses: actions/setup-node@v7
+        if: ${{ !inputs.skip_assets }}
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Build the SvelteKit client assets
+        if: ${{ !inputs.skip_assets }}
+        run: |
+          npm ci
+          npm run build -w @habitloop/contracts -w @habitloop/ui -w @habitloop/web
+
+      - name: Sync assets to S3
+        if: ${{ !inputs.skip_assets }}
+        run: |
+          CLIENT=frontend/web/build/client
+          BUCKET="${{ steps.tf.outputs.bucket }}"
+          # fingerprinted files: cache for a year
+          aws s3 sync "$CLIENT/_app/immutable" "s3://$BUCKET/_app/immutable" \
+            --cache-control "public,max-age=31536000,immutable" --only-show-errors
+          # everything else: short cache + remove stale files
+          aws s3 sync "$CLIENT" "s3://$BUCKET/" --exclude "_app/immutable/*" --delete \
+            --cache-control "public,max-age=300" --only-show-errors
+
+      - name: Invalidate CloudFront
+        if: ${{ !inputs.skip_assets }}
+        run: aws cloudfront create-invalidation --distribution-id "${{ steps.tf.outputs.distribution }}" --paths "/*"
+
+      - name: Smoke test
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 --retry 5 --retry-delay 10 --retry-all-errors "${{ steps.tf.outputs.app_url }}/")
+          echo "GET / -> HTTP ${code}"
+          test "${code}" -lt 500
