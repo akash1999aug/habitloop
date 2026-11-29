@@ -217,7 +217,7 @@ or has a PENDING invite. Status is derived from dates (UTC): UPCOMING / ACTIVE /
 
 **Consumer (`challenge-service-queue`).** `ActivityLogged` with `challengeId` and status DONE → feed item
 `CHECKED_IN` ("Mei checked in: 10K Steps"), but only for a first DONE (not a re-save of an already DONE day) from an
-ACTIVE participant on the activity created when they joined (`participants.activity_id`); other logs are acknowledged
+ACTIVE participant on the activity created when they joined (`challenge_participants.activity_id`); other logs are acknowledged
 and ignored (WARN `challenge.checkin_ignored` when the activity differs). `UserProfileUpdated` → refresh `display_name` of that
 user's participant rows. Idempotent via `processed_events`.
 

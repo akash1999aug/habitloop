@@ -75,6 +75,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too many invalid join codes from this client"
           }
         },
         "summary": "Register a user - creating a new tenant (ADMIN) or joining one with its join code (MEMBER)",

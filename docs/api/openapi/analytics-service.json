@@ -232,7 +232,7 @@
     },
     "/api/analytics/challenges/{challengeId}/leaderboard": {
       "get": {
-        "description": "Active participants first, ordered by completed check-ins (desc), current streak (desc) and display name; ranks are 1..n. Only check-ins inside the challenge window count. Private challenges are only visible to their owner and participants (404 otherwise).",
+        "description": "Active participants first, ordered by completed check-ins (desc), current streak (desc) and display name; ranks are 1..n. Only check-ins inside the challenge window count. Private challenges are only visible to their owner and ACTIVE participants (404 otherwise, also after leaving).",
         "operationId": "AnalyticsController_leaderboard",
         "parameters": [
           {
@@ -396,7 +396,7 @@
     },
     "/api/analytics/stream": {
       "get": {
-        "description": "Emits `connected` immediately, then `analytics.updated` (AnalyticsStreamEventDto) whenever the caller's summary version increases (polled every STREAM_POLL_MS, default 2 s, per connection - works across many service instances), plus a `heartbeat` event every 15 s. Authenticate with the bearer token.",
+        "description": "Emits `connected` immediately, then `analytics.updated` (AnalyticsStreamEventDto) whenever the caller's summary version increases (polled every STREAM_POLL_MS, default 2 s, per connection - works across many service instances), plus a `heartbeat` event every 15 s. Authenticate with the bearer token. At most STREAM_MAX_PER_USER (default 5) streams per caller can be open on one service instance; further ones get 429.",
         "operationId": "AnalyticsController_stream",
         "parameters": [],
         "responses": {
@@ -442,6 +442,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests",
             "content": {
               "text/event-stream": {
                 "schema": {

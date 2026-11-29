@@ -132,7 +132,7 @@ the community feed. Click **Join** on *10K Steps Sprint*.
 **Behind the scenes:**
 - The **Challenge Service** creates your own *Sprint steps* activity through the Activity Service. If its local transaction failed, it would archive that activity again (compensation).
 - It records your participation and publishes `ChallengeJoined`.
-- Analytics adds you to the leaderboard. Check-ins (`ActivityLogged` with a `challengeId`) appear in the feed.
+- Analytics adds you to the leaderboard. Each first DONE log on that challenge activity (the one created when you joined) appears in the feed as a check-in; logs on other activities do not count.
 
 ![Challenge detail](screenshots/walkthrough/13-challenge-detail.png)
 
