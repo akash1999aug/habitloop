@@ -183,10 +183,13 @@ const collection = {
     ${expectStatus(200)}
     const s = pm.response.json();
     const n = Number(pm.collectionVariables.get('pollCount') || 0);
-    if (s.totalDone < 10 && n < 20) { pm.collectionVariables.set('pollCount', n + 1); postman.setNextRequest(pm.info.requestName); }
+    // events are processed asynchronously and not in order: wait until ALL 15 logs (12 DONE incl. today, 3 MISSED) are aggregated
+    const ready = s.totalDone >= 12 && s.totalMissed >= 3 && s.doneToday >= 1;
+    if (!ready && n < 40) { pm.collectionVariables.set('pollCount', n + 1); postman.setNextRequest(pm.info.requestName); }
     else {
       pm.collectionVariables.set('pollCount', 0);
-      pm.test('logs aggregated', () => pm.expect(s.totalDone).to.be.at.least(10));
+      pm.test('logs aggregated', () => { pm.expect(s.totalDone).to.be.at.least(12); pm.expect(s.totalMissed).to.be.at.least(3); });
+      pm.test("today's DONE counted", () => pm.expect(s.doneToday).to.be.at.least(1));
       pm.test('streak computed', () => pm.expect(s.currentStreak).to.be.at.least(1));
     }`,
       }),
