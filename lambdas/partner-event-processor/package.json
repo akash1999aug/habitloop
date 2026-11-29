@@ -1,0 +1,24 @@
+{
+  "name": "@habitloop/partner-event-processor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HabitLoop partner-event-processor Lambda - validates and normalizes raw partner/wearable events (PartnerEventReceived) into canonical metrics (PartnerEventNormalized / PartnerEventRejected).",
+  "type": "module",
+  "main": "dist/handler.mjs",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
+    "bundle": "node scripts/bundle.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.json && node --test dist/",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-eventbridge": "^3.1179.0",
+    "@habitloop/contracts": "1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "esbuild": "^0.28.0",
+    "typescript": "~6.0.3"
+  }
+}
