@@ -201,8 +201,9 @@ These address the case study's trade-off that event-driven ingestion "requires i
 
 | Concern | Implementation |
 |---|---|
-| Tenant isolation | The tenant always comes from the verified JWT (`tid`) or event metadata, never from the request body. Postgres **Row-Level Security** policies use a per-transaction `app.tenant_id`, with `FORCE` so the table owner is filtered too. DynamoDB keys start with `T#<tenant>`. |
-| Authentication | RS256 access tokens (15 min) signed only by user-service and verified everywhere through JWKS. Opaque rotating refresh tokens (7 days, stored hashed) with reuse detection. scrypt password hashing, constant-time login, login throttling. |
+| Tenant isolation | The tenant always comes from the verified JWT (`tid`) or event metadata, never from the request body. Postgres **Row-Level Security** policies use a per-transaction `app.tenant_id`, with `FORCE` so the table owner is filtered too. Tenant-owned DynamoDB keys start with `T#<tenant>` (only the processed-event idempotency markers are keyed `EVT#<consumer>#<eventId>`). |
+| Authentication | RS256 access tokens (15 min) signed only by user-service and verified everywhere through JWKS. Opaque rotating refresh tokens (7 days, stored hashed) with reuse detection; logout revokes the whole token family. scrypt password hashing, constant-time login. |
+| Abuse protection | Failed logins and join-code guesses are throttled per client (`LOGIN_MAX_ATTEMPTS` per `LOGIN_WINDOW_SECONDS`). The client address is read from `X-Forwarded-For` across a fixed number of trusted proxies only (`TRUST_PROXY_HOPS` in the services, `XFF_DEPTH` in the web BFF, which forwards the browser's address), so a spoofed header cannot reset the limit. Live-update streams are capped per user (`STREAM_MAX_PER_USER`). Swagger UI can be switched off with `SWAGGER_ENABLED=false`. |
 | Authorisation | A global guard makes every route need auth unless marked `@Public`. `@Roles` restricts by role, and `/internal/*` routes need a service token and are never routed by the gateway or ALB. |
 | Data at rest | RDS and DynamoDB are encrypted. Partner webhook secrets are additionally AES-256-GCM encrypted. |
 | Data in transit | HTTPS at CloudFront (TLS 1.2+); `rds.force_ssl`; end-to-end TLS to the ALB with a custom domain. |
@@ -260,7 +261,7 @@ Step-by-step instructions are in [docs/cloud-deployment.md](docs/cloud-deploymen
 
 NestJS 12 (ESM, Express 5) · TypeScript 6 · TypeORM 1.1 + PostgreSQL 17 · AWS SDK v3 (DynamoDB, SQS, EventBridge)
 · jose (JWT/JWKS) · SvelteKit 3 / Svelte 5 / Vite 8 · Lit 3 · Node.js 24 · Docker Compose · Terraform 1.17
-(AWS provider 6.74) · GitHub Actions · node:test, Newman and Playwright for verification.
+(AWS provider 6.74) · GitHub Actions · node:test and Newman for verification.
 
 ---
 
@@ -268,8 +269,8 @@ NestJS 12 (ESM, Express 5) · TypeScript 6 · TypeORM 1.1 + PostgreSQL 17 · AWS
 
 ### Prerequisites
 
-- Docker Desktop, or Docker Engine with the Compose v2 plugin. Give Docker about 6 GB of RAM; 15 containers run.
-- Free host ports: `8080` (app), `5432`, `8000`, `9324`, `4010`. Override them in `.env` if needed.
+- Docker Desktop, or Docker Engine with the Compose v2 plugin. Give Docker about 6 GB of RAM; 13 containers run (plus the one-off `seed`).
+- Free host ports: `8080` (app), `5432`, `8000`, `9324`, `4010` (the last four listen on 127.0.0.1 only). Override them in `.env` if needed.
 - Optional for development without Docker: Node.js 24+.
 
 ### Steps
@@ -370,7 +371,7 @@ npm run typecheck -w @habitloop/web
 ```
 
 - Each NestJS service is ESM (TypeScript 6 compiles legacy decorators for DI) and is started with `node dist/main.js`. Its configuration is in [service-specifications.md §1.2](docs/design/service-specifications.md#12-common-environment-variables).
-- Regenerate the API docs and diagram with `node docs/api/tools/generate-postman.mjs` and `node docs/diagrams/generate-network-diagram.mjs`.
+- Regenerate the Postman collection and environments with `node docs/api/tools/generate-postman.mjs`, and the draw.io source of the network diagram (`network-architecture.drawio`) with `node docs/diagrams/generate-network-diagram.mjs`. The OpenAPI files in `docs/api/openapi` are exports of each service's `/api/<service>/docs-json`.
 
 ---
 

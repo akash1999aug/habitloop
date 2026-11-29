@@ -149,7 +149,7 @@ the community feed. Click **Join** on *10K Steps Sprint*.
 - An **EventBridge** rule invokes the **Lambda** `partner-event-processor`. It validates the payload, normalises it (units, timestamps), enriches it (local day, mapped activity, threshold) and emits `PartnerEventNormalized`.
 - From there it fans out:
   - The Activity Service creates a **DONE** log with source INTEGRATION (idempotent on the raw event id).
-  - The Integration Service marks the event **NORMALIZED** (`steps 11250 ≥ 10000 ✓`).
+  - The Integration Service marks the event **NORMALIZED** (`steps 11250 ≥ 10000 ✓ (mapped)`).
   - Analytics updates the leaderboard and streaks, then **SSE** pushes the update to the open dashboard. A *"Wearable sync"* toast appears without a page reload.
 
 ![Event processed](screenshots/walkthrough/15-integrations-event-processed.png)

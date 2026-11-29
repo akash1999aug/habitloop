@@ -12,7 +12,7 @@ infrastructure in `packages/common`.
 | Runtime | Node 24, NestJS 12 (ESM), Express 5, TypeScript 6 |
 | Routing | Public routes under `/api/<area>/…` (ALB / nginx path routing). `GET /health` (no prefix) for probes. Service-to-service routes under `/internal/…` (never routed by the gateway/ALB, and protected by `x-internal-token`). |
 | Auth | Global `AuthGuard` (secure by default). User routes need `Authorization: Bearer <access token>` (RS256, issued by user-service, verified via JWKS). `@Public()` opt-out, `@Roles('ADMIN')`, `@InternalOnly()`. |
-| Tenancy | `tenantId` always comes from the verified JWT (`tid`) or – for internal routes / events – from the path / event detail. Never from request bodies. Postgres tables carry `tenant_id` and are protected by Row-Level Security (`TenantDb.run(tenantId, …)` sets `app.tenant_id`). DynamoDB keys are prefixed `T#<tenantId>#…`. |
+| Tenancy | `tenantId` always comes from the verified JWT (`tid`) or – for internal routes / events – from the path / event detail. Never from request bodies. Postgres tables carry `tenant_id` and are protected by Row-Level Security (`TenantDb.run(tenantId, …)` sets `app.tenant_id`). DynamoDB keys of tenant data are prefixed `T#<tenantId>#…`; only the processed-event markers use `EVT#<consumer>#<eventId>`. |
 | Validation | `class-validator` DTOs, `whitelist + forbidNonWhitelisted`. |
 | Errors | Uniform body `{ statusCode, error, message, requestId, path, timestamp }`. |
 | Events | Postgres services stage events in the **transactional outbox** (`OutboxService.add(manager, events)`) inside the same transaction as the state change; the `OutboxRelay` publishes to EventBridge. DynamoDB services publish directly with `EventPublisher`. Events are built with `newEvent()` from contracts. |
@@ -32,7 +32,7 @@ infrastructure in `packages/common`.
 | integration-service | 3004 | Postgres `integration_db` | `integration-service-queue` |
 | analytics-service | 3005 | DynamoDB `habitloop-analytics` | `analytics-service-queue` |
 | recommendation-service | 3006 | DynamoDB `habitloop-recommendations` | `recommendation-service-queue` |
-| partner-event-processor (Lambda) | 9000 (RIE, local) | – | invoked by EventBridge |
+| partner-event-processor (Lambda) | 8080 (Lambda RIE, compose-internal only) | – | invoked by EventBridge |
 | eventbridge-local (emulator) | 4010 | – | – |
 | gateway (nginx, local ALB) | 8080 | – | – |
 
@@ -52,6 +52,9 @@ infrastructure in `packages/common`.
 | `JWT_PRIVATE_KEY` | user-service | unset (auto-generated) | Secrets Manager |
 | `INTEGRATION_ENCRYPTION_KEY` | integration-service | `.env` | Secrets Manager |
 | `DYNAMODB_TABLE`, `DYNAMODB_CREATE_TABLES` | analytics / recommendation | `true` locally | table name / `false` |
+| `TRUST_PROXY_HOPS` | all | `1` (nginx gateway) | `2` (CloudFront + ALB) |
+| `SWAGGER_ENABLED` | all | `true` | `enable_api_docs` variable (default `true`) |
+| `LOG_LEVEL`, `SERVICE_VERSION` | all | `info`, `local` | `info`, image tag |
 
 ## 2. Event routing (single source of truth: `infra/events/rules.json`)
 
@@ -72,14 +75,50 @@ so local and cloud routing can never drift.
 | `activity-lifecycle-to-recommendation` | source `habitloop.activity`, `ActivityScheduleChanged` / `ActivityCompleted` / `ActivityArchived` | SQS `recommendation-service-queue` |
 | `all-events-to-cloudwatch` *(AWS only)* | source prefix `habitloop.` | CloudWatch Logs `/aws/events/habitloop` (audit + debugging) |
 
-Queues: every consumer queue has `<name>-dlq` (maxReceiveCount 5, visibility timeout 60s).
+Queues: every consumer queue has a DLQ named `<service>-dlq`, e.g. `activity-service-dlq` (maxReceiveCount 5, visibility timeout 60s).
 Lambda failures (after 2 async retries) go to `partner-event-processor-dlq`.
 
-## 3. Activity Service (`services/activity-service`, port 3002)
+## 3. User Service (`services/user-service`, port 3001)
+
+Identity and tenancy (flow step 1): registration (create or join a community), sign-in, token issuing, the
+member directory and the public signing keys every other service verifies tokens with.
+
+### 3.1 Tables (`user_db`)
+
+| Table | Columns (main) | RLS |
+|---|---|---|
+| `tenants` | slug (unique), name, join_code | no – read before a tenant is known (sign-in, join) |
+| `users` | email (unique per tenant, case-insensitive), password_hash (scrypt), display_name, role `ADMIN`/`MEMBER`, timezone, last_login_at | yes |
+| `refresh_tokens` | token_hash (SHA-256), family_id, expires_at, revoked_at, replaced_by | yes |
+| `signing_keys` | kid, private PEM, public JWK, active – used when `JWT_PRIVATE_KEY` is not set | no |
+| `outbox_events`, `processed_events` | transactional outbox / idempotency (shared schema) | – |
+
+### 3.2 Endpoints
+
+| Method & path | Auth | Response / rules |
+|---|---|---|
+| `POST /api/auth/register` | public | 201 `AuthResponseDto`. `tenantMode: CREATE` creates the tenant and makes the caller ADMIN (409 if the slug exists); `JOIN` needs the join code (404 unknown tenant, 403 wrong code; guesses are throttled per client). 409 for a duplicate e-mail |
+| `POST /api/auth/login` | public | 200 `AuthResponseDto`; 401 for bad credentials (constant time); 429 after `LOGIN_MAX_ATTEMPTS` (10) failures per client + tenant + e-mail within `LOGIN_WINDOW_SECONDS` (300) |
+| `POST /api/auth/refresh` | public | 200 with a new token pair. Rotation with reuse detection: a reused token revokes its whole family; a 30 s grace covers parallel tabs, but only while the successor token is still live |
+| `POST /api/auth/logout` | public | 204; revokes the token family |
+| `GET /api/users/me`, `PATCH /api/users/me` | bearer | profile; PATCH `displayName` / `timezone` → `UserProfileUpdated` |
+| `GET /api/users?q=` | bearer | members of the caller's tenant (`id`, `displayName`, `role`); `q` matches display names only |
+| `GET /api/tenants/current` | bearer | `TenantDto` (the join code only for admins) |
+| `GET /api/tenants/lookup/:slug` | public | `{ slug, name }` for onboarding |
+| `GET /.well-known/jwks.json` | public | public signing keys (no `/api` prefix; fetched by every service and the web BFF) |
+| `GET /internal/tenants/:t/users/:u` | internal token | user profile |
+| `POST /internal/tenants/:t/users/lookup` | internal token | `{ ids }` → `{ id, displayName }[]` (challenge-service: feeds, participants, invites) |
+
+Events (outbox): `UserRegistered`, `UserProfileUpdated`.
+Access token: RS256 with a `kid` header; claims `sub`, `tid`, `tslug`, `role`, `name`, `email`, `tz`; issuer
+`habitloop-user-service`, audience `habitloop`; lifetime `ACCESS_TOKEN_TTL_SECONDS` (900). Refresh token: opaque
+`rt.<tenantId>.<random>`, stored as a SHA-256 hash, lifetime `REFRESH_TOKEN_TTL_SECONDS` (604800).
+
+## 4. Activity Service (`services/activity-service`, port 3002)
 
 Owns habits (activities), their schedule rules and the occurrence log (DONE / MISSED).
 
-### 3.1 Tables (`activity_db`, all tenant tables with RLS)
+### 4.1 Tables (`activity_db`, all tenant tables with RLS)
 
 ```sql
 activities (
@@ -105,7 +144,7 @@ activity_logs (
   INDEX (tenant_id, user_id, occurred_at DESC)
 ```
 
-### 3.2 Endpoints (all: bearer token, caller must own the activity)
+### 4.2 Endpoints (all: bearer token, caller must own the activity)
 
 | Method & path | Body / query | Response | Events |
 |---|---|---|---|
@@ -136,13 +175,13 @@ activity_logs (
 manual MISSED for that day). Skip silently when the activity is missing, belongs to another user, or is
 not ACTIVE. Idempotent via `processed_events` and the unique `source_event_id`.
 
-## 4. Challenge Service (`services/challenge-service`, port 3003)
+## 5. Challenge Service (`services/challenge-service`, port 3003)
 
 Communities, invites and participation. Joining creates the participant's own activity in the Activity
 Service from the challenge's activity template (synchronous call forwarding the user's JWT, with a
 compensating archive call if the local transaction fails).
 
-### 4.1 Tables (`challenge_db`, RLS)
+### 5.1 Tables (`challenge_db`, RLS)
 
 ```sql
 challenges (id, tenant_id, owner_id, owner_name, title varchar(100), description varchar(1000) NULL,
@@ -160,7 +199,7 @@ feed_items (id, tenant_id, challenge_id FK, user_id, display_name, type feed_ite
 Visibility: a challenge is visible to a user when it is PUBLIC, or the user is the owner, a participant,
 or has a PENDING invite. Status is derived from dates (UTC): UPCOMING / ACTIVE / ENDED.
 
-### 4.2 Endpoints
+### 5.2 Endpoints
 
 | Method & path | Body / query | Response | Events |
 |---|---|---|---|
@@ -180,11 +219,11 @@ or has a PENDING invite. Status is derived from dates (UTC): UPCOMING / ACTIVE /
 `CHECKED_IN` ("Mei checked in: 10K Steps"). `UserProfileUpdated` → refresh `display_name` of that
 user's participant rows. Idempotent via `processed_events`.
 
-## 5. Integration Service (`services/integration-service`, port 3004)
+## 6. Integration Service (`services/integration-service`, port 3004)
 
 Partner/wearable connections and webhook ingestion (end-to-end flow step 3).
 
-### 5.1 Tables (`integration_db`)
+### 6.1 Tables (`integration_db`)
 
 ```sql
 integration_connections (id, tenant_id, user_id, provider varchar(30), status connection_status,
@@ -200,7 +239,7 @@ partner_events (id, tenant_id, user_id, connection_id, provider, external_event_
 
 Webhook secrets are encrypted at rest with AES-256-GCM (`INTEGRATION_ENCRYPTION_KEY`, Secrets Manager).
 
-### 5.2 Endpoints
+### 6.2 Endpoints
 
 | Method & path | Body / query | Response | Events |
 |---|---|---|---|
@@ -222,7 +261,7 @@ External event id per provider: fitpulse `id`, stridesync `eventId`, zenmind `uu
 (e.g. `steps 10432 ≥ 8000 ✓ (mapped)` / `steps 5000 < 8000` / `steps 10432 (not mapped)`),
 `PartnerEventRejected` → status REJECTED + reasons.
 
-## 6. partner-event-processor Lambda (`lambdas/partner-event-processor`)
+## 7. partner-event-processor Lambda (`lambdas/partner-event-processor`)
 
 Triggered by EventBridge for `PartnerEventReceived` (end-to-end flow step 4). Pure, deterministic
 function + a small publishing shell.
@@ -240,11 +279,11 @@ function + a small publishing shell.
 
 Packaging: esbuild bundle (`dist/handler.mjs`), container image `public.ecr.aws/lambda/nodejs:24` (pushed to ECR).
 
-## 7. Analytics Service (`services/analytics-service`, port 3005)
+## 8. Analytics Service (`services/analytics-service`, port 3005)
 
 Aggregates consistency, trends, streaks, cohorts and challenge progress into DynamoDB (flow step 6).
 
-### 7.1 DynamoDB single-table design – `habitloop-analytics` (PK, SK strings; TTL attribute `ttl`)
+### 8.1 DynamoDB single-table design – `habitloop-analytics` (PK, SK strings; TTL attribute `ttl`)
 
 | Item | PK | SK | Attributes |
 |---|---|---|---|
@@ -253,7 +292,7 @@ Aggregates consistency, trends, streaks, cohorts and challenge progress into Dyn
 | User day | `T#<t>#U#<u>` | `DAY#<yyyy-mm-dd>` | one attribute `A_<activityId>` = DONE/MISSED per activity (idempotent overwrite) |
 | User summary | `T#<t>#U#<u>` | `SUMMARY` | displayName, timezone, registeredAt, cohort, totalDone, totalMissed, activeActivities, currentStreak, bestStreak, doneToday, missedToday, version (atomic counter), lastEvent, updatedAt |
 | Cohort member | `T#<t>#COHORTS` | `W#<isoWeek>#U#<u>` | userId, registeredAt |
-| Challenge meta | `T#<t>#C#<c>` | `META` | title, goalCount, startDate, endDate |
+| Challenge meta | `T#<t>#C#<c>` | `META` | title, goalCount, startDate, endDate, visibility, ownerId |
 | Challenge participant | `T#<t>#C#<c>` | `P#<u>` | displayName, activityId, status, joinedAt, doneCount, missedCount, currentStreak, lastCheckIn |
 | Processed event | `EVT#<consumer>#<eventId>` | `EVT` | ttl (30 days) |
 
@@ -265,7 +304,7 @@ it drives live dashboard updates.
 does not break the streak; a scheduled day without DONE ends it; non-scheduled days are skipped.
 Overall: consecutive local days (up to today, or yesterday if nothing is logged today) with ≥ 1 DONE.
 
-### 7.2 Event handling
+### 8.2 Event handling
 
 | Event | Effect |
 |---|---|
@@ -276,29 +315,29 @@ Overall: consecutive local days (up to today, or yesterday if nothing is logged 
 | `UserRegistered` | summary profile fields + cohort membership |
 | `UserProfileUpdated` | summary displayName / timezone |
 
-### 7.3 Endpoints
+### 8.3 Endpoints
 
 | Method & path | Response |
 |---|---|
 | `GET /api/analytics/me/summary` | `AnalyticsSummaryDto` (non-archived activity stats included) |
 | `GET /api/analytics/me/trends?days=30` (7–180) | `TrendPointDto[]` (missing days filled with zeros) |
 | `GET /api/analytics/activities/:activityId` | `ActivityStatsDto` |
-| `GET /api/analytics/challenges/:challengeId/leaderboard` | `LeaderboardEntryDto[]` (doneCount desc, streak desc) |
+| `GET /api/analytics/challenges/:challengeId/leaderboard` | `LeaderboardEntryDto[]` (doneCount desc, streak desc). PRIVATE challenges: owner and ACTIVE participants only (404 otherwise) |
 | `GET /api/analytics/cohorts?weeks=8` | `CohortRowDto[]` – retention by signup week |
-| `GET /api/analytics/stream` | **SSE**: `connected`, then `analytics.updated` (`AnalyticsStreamEventDto`) whenever the user's summary version changes (2 s poll per connection, 15 s heartbeat; works across many ECS tasks) |
+| `GET /api/analytics/stream` | **SSE**: `connected`, then `analytics.updated` (`AnalyticsStreamEventDto`) whenever the user's summary version changes (2 s poll per connection, 15 s heartbeat; works across many ECS tasks; at most `STREAM_MAX_PER_USER` = 5 open streams per user, 429 beyond) |
 | `GET /internal/tenants/:t/users/:u/activities/:a/stats` | `ActivityStatsDto` (recommendation-service) |
 | `GET /internal/tenants/:t/users/:u/activities` | `ActivityStatsDto[]` |
 
-## 8. Recommendation Service (`services/recommendation-service`, port 3006)
+## 9. Recommendation Service (`services/recommendation-service`, port 3006)
 
 Suggests better timing and frequency (flow step 7) and applies accepted suggestions.
 
-### 8.1 Storage – `habitloop-recommendations`
+### 9.1 Storage – `habitloop-recommendations`
 
 PK `T#<t>#U#<u>`, SK `R#<recommendationId>`; attributes = `RecommendationDto` + `tenantId`, `userId`,
 `fingerprint` (`activityId:type:suggested`). Processed events: PK `EVT#…`.
 
-### 8.2 Engine (pure function `recommend(stats, activity) -> Candidate[]`)
+### 9.2 Engine (pure function `recommend(stats, activity) -> Candidate[]`)
 
 *Inputs:* `ActivityStatsDto` from analytics (histograms, recent completion minutes, last-14-day counts)
 and the current `ActivityDto` (schedule) from activity-service.
@@ -320,15 +359,15 @@ unscheduled weekday (or dropped when there is no better day).
 
 At most one candidate per type per activity.
 
-### 8.3 Lifecycle
+### 9.3 Lifecycle
 
-- `generateFor(tenant, user, activity)`: non-ACTIVE activity → expire its PENDING recs. Otherwise run the
+- `generateFor(tenant, user, activityId)`: non-ACTIVE activity → expire its PENDING recs. Otherwise run the
   engine; PENDING recs whose fingerprint disappeared → EXPIRED; same fingerprint PENDING → refreshed;
   DISMISSED within 7 days → suppressed; new → PENDING + `RecommendationGenerated`.
 - Triggers: `AnalyticsUpdated` (with activityId), `ActivityScheduleChanged/Completed/Archived` (expire
   stale PENDING), `POST /refresh` (all ACTIVE activities).
 
-### 8.4 Endpoints
+### 9.4 Endpoints
 
 | Method & path | Response | Notes |
 |---|---|---|
@@ -338,7 +377,7 @@ At most one candidate per type per activity.
 | `POST /api/recommendations/:id/accept` | `{ recommendation, activity }` | calls `PUT /api/activities/:id/schedule` with the user's JWT (`reason: RECOMMENDATION`), then ACCEPTED + `RecommendationAccepted`; 409 if not PENDING |
 | `POST /api/recommendations/:id/dismiss` | `RecommendationDto` | `{ reason? }`, `RecommendationDismissed` |
 
-## 9. Local EventBridge emulator (`tools/eventbridge-local`, port 4010)
+## 10. Local EventBridge emulator (`tools/eventbridge-local`, port 4010)
 
 Speaks the AWS JSON 1.1 `AWSEvents.PutEvents` protocol so services use the real
 `@aws-sdk/client-eventbridge` locally. Loads `infra/events/rules.json`, matches each event (subset of
@@ -346,10 +385,11 @@ EventBridge pattern syntax: exact values, `prefix`, `suffix`, `anything-but`, `e
 `equals-ignore-case`, nested objects, array values) and delivers asynchronously:
 - `sqs` targets → ElasticMQ `SendMessage` (body = full EventBridge envelope), 3 attempts;
 - `lambda` targets → Lambda Runtime Interface Emulator `POST /2015-03-31/functions/function/invocations`,
-  3 attempts (like async invocation), then the on-failure DLQ queue.
+  3 attempts (like async invocation), then the on-failure DLQ queue. Invocations of one function are queued
+  (the RIE serves one request at a time; overlapping requests would crash it).
 `GET /health`, `GET /events` (last 200 events with matched rules and delivery results – a tiny event explorer).
 
-## 10. Web (SvelteKit BFF, `frontend/web`, port 3000)
+## 11. Web (SvelteKit BFF, `frontend/web`, port 3000)
 
 SvelteKit 3 (Svelte 5 runes) with adapter-node. The browser only talks to SvelteKit; SvelteKit's server
 (load functions, **form actions**, `/stream` SSE proxy) calls the microservices with the access token
@@ -362,7 +402,7 @@ components live in `packages/ui`.
 | `/onboarding/first-habit` | guided first activity | `create` |
 | `/dashboard` | today's agenda, KPIs, streaks, trend chart, live feed (SSE) | `log` |
 | `/activities` | list + create | `create`, `log` |
-| `/activities/[id]` | details, history heatmap, schedule edit, backfill, complete/archive | `log`, `updateSchedule`, `complete`, `archive`, `backfill` |
+| `/activities/[id]` | details, history heatmap, schedule edit, backfill, complete/archive | `log`, `updateSchedule`, `setStatus` (pause / resume), `complete`, `archive`, `backfill` |
 | `/analytics` | trends, per-activity completion/time-of-day charts, cohorts | – |
 | `/challenges` | challenge feed: discover / joined / invites / community feed, create | `create`, `join`, `acceptInvite`, `declineInvite` |
 | `/challenges/[id]` | details, leaderboard, participants, invite members | `join`, `leave`, `invite` |
@@ -372,6 +412,7 @@ components live in `packages/ui`.
 
 Lit components (`hl-` prefix): `hl-activity-summary`, `hl-challenge-card`, `hl-partner-tile`,
 `hl-bar-chart`, `hl-trend-chart`, `hl-heatmap`, `hl-progress-ring`, `hl-stat-tile`.
-Rune state: `AppState` (session, live connection, toasts) created per request in the root layout and
-shared through context; the dashboard refreshes (`refreshAll`) on `analytics.updated` SSE events, which
-fire after every manual log **and** after every processed device event.
+Rune state: `AppState` (toasts, live-connection status, last update) created per browser tab in the root layout
+and shared through context (never a module singleton). Every `analytics.updated` SSE event - fired after every
+manual log **and** after every processed device event - triggers `invalidate('app:live')`, which reloads the
+load functions that declare `depends('app:live')`.

@@ -405,7 +405,7 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Filter by name or email",
+            "description": "Filter by display name",
             "schema": {
               "type": "string"
             }

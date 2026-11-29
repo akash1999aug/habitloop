@@ -78,7 +78,7 @@ suggestion" across engine runs while confidence, counts and texts drift.
 
 ## Lifecycle (spec 8.3)
 
-`generateFor(tenant, user, activity)` - serialized per activity inside a process, idempotent:
+`generateFor(tenant, user, activityId)` - serialized per activity inside a process, idempotent:
 
 | Situation | Result |
 |---|---|
@@ -97,7 +97,8 @@ recommendationId}`. On any upstream failure nothing changes (stays `PENDING`) an
 
 `dismiss`: `DISMISSED` + `RecommendationDismissed` (optional `reason`); `409` unless `PENDING`.
 
-Closing a recommendation uses a conditional write (`status = PENDING`) so a concurrent accept/dismiss is never overwritten.
+Expiring and dismissing use a conditional write (`status = PENDING`), so they never overwrite a concurrent change. Accepting
+writes unconditionally: the schedule change has already been applied upstream and must be recorded.
 Closed recommendations get a DynamoDB `ttl` (`RECOMMENDATION_HISTORY_RETENTION_DAYS`, default 90). Events are
 published best-effort: a bus outage is logged (`event.publish_failed`) and never fails the user's action.
 
@@ -143,8 +144,10 @@ The partition key contains tenant and user, so a user can only ever read or chan
 | `DYNAMODB_CREATE_TABLES` | `false` | `true` locally: create the table (+ TTL) if missing |
 | `AWS_REGION`, `AWS_ENDPOINT_URL_DYNAMODB` / `_SQS` / `_EVENTBRIDGE` | `us-east-1`, unset | emulator endpoints locally |
 | `ACTIVITY_SERVICE_URL` / `ANALYTICS_SERVICE_URL` | `http://activity-service:3002` / `http://analytics-service:3005` | |
-| `SQS_QUEUE_URL`, `EVENT_BUS_NAME`, `EVENTS_ENABLED` | | consumer queue / bus |
-| `JWKS_URL`, `INTERNAL_API_TOKEN` | | auth |
+| `SQS_QUEUE_URL` | unset | consumer queue (no consumer without it) |
+| `SQS_WAIT_TIME_SECONDS` / `SQS_MAX_MESSAGES` | `20` / `10` | long polling |
+| `EVENT_BUS_NAME` / `EVENTS_ENABLED` | `habitloop-events` / `true` | publishing |
+| `JWKS_URL`, `INTERNAL_API_TOKEN` | `http://user-service:3001/.well-known/jwks.json`, dev token | auth (the token is mandatory when `NODE_ENV=production`) |
 | `RECOMMENDATION_DISMISS_COOLDOWN_DAYS` | `7` | |
 | `RECOMMENDATION_HISTORY_RETENTION_DAYS` | `90` | |
 | `UPSTREAM_TIMEOUT_MS` | `5000` | |

@@ -11,7 +11,7 @@ infra/terraform
 |-- bootstrap/                 S3 bucket for the Terraform state (run once, local state)
 |-- environments/dev/          root module: wiring (main.tf), service catalogue (locals.tf, services.tf),
 |                              variables, outputs, backend.hcl.example, terraform.tfvars.example,
-|                              tests/plan.tftest.hcl (offline plan test with mocked providers)
+|                              tests/plan.tftest.hcl + tests/services.tftest.hcl (offline plan tests, mocked providers)
 `-- modules/
     |-- network/               VPC, 3 subnet tiers, IGW, NAT, route tables, NACLs, gateway endpoints, flow logs
     |-- vpc-endpoints/         optional PrivateLink interface endpoints (ecr, logs, secretsmanager, sqs, events, sts)
@@ -84,7 +84,7 @@ secret header (default action: fixed 403), so the services cannot be reached any
 | **EventBridge + Lambda** integration processing | `modules/messaging` (custom bus, 7-day replay archive, rules + targets generated from `rules.json`, SQS/Lambda/CloudWatch Logs permissions), `modules/lambda` (container image, 256 MB / 15 s, X-Ray active, 2 async retries, on-failure -> `partner-event-processor-dlq`) |
 | **SQS** queues + dead-letter queues | `modules/messaging`: 5 consumer queues (visibility 60 s, maxReceiveCount 5, SSE-SQS) each with a 14-day DLQ + stand-alone `partner-event-processor-dlq` |
 | **Secrets Manager** + env-var configuration (ConfigMap equivalent) | `modules/secrets` (JWT RSA key, internal token, encryption key, per-service DB users, origin-verify secret); plain configuration is the task definition `environment` map built in `environments/dev/services.tf`; secrets are injected via `secrets.valueFrom` |
-| **IAM roles, least privilege per service** | `modules/ecs-service`: per-service **execution role** (pull only its own repo, write only its own log group, read only its own secrets) and **task role** (user: `events:PutEvents`; activity/challenge/integration: + own queue; analytics/recommendation: + own table; web: none); `modules/lambda` role (PutEvents on one bus, SendMessage to one queue, logs, X-Ray); `modules/db-bootstrap` execution role; `modules/iam-github-oidc` for CI |
+| **IAM roles, least privilege per service** | `modules/ecs-service`: per-service **execution role** (pull only its own repo, write only its own log group, read only its own secrets) and **task role** (user: `events:PutEvents`; activity/challenge/integration: + own queue; analytics/recommendation: + own queue and own table; web: none); `modules/lambda` role (PutEvents on one bus, SendMessage to one queue, logs, X-Ray); `modules/db-bootstrap` execution role; `modules/iam-github-oidc` for CI |
 | **Security groups, NACLs, private subnets, HTTPS/TLS** | `modules/security` (alb-sg from the CloudFront prefix list, app-sg from alb-sg + itself, rds-sg from app-sg only, endpoints-sg), NACL per tier in `modules/network` (stateless rules documented inline), TLS: CloudFront TLS 1.2+ / HSTS, ALB TLS 1.3 policy, `rds.force_ssl`, `DB_SSL=true`, S3 TLS-only policies |
 | **CloudWatch** logging, metrics, dashboards, alarms | log groups `/ecs/habitloop/<service>`, JSON log metric filters (namespace `HabitLoop`: AuthFailures, EventProcessingFailures, EventPublishFailures, WebhookSignatureFailures, UpstreamErrors, ServiceErrors) in `modules/ecs-service`; VPC flow logs in `modules/network`; `modules/observability`: SNS topic, ~50 alarms (API 5xx + latency p95, unhealthy targets, running tasks vs desired, service restarts via ECS task-stopped event, queue depth + age, DLQs, Lambda errors/throttles/duration, RDS CPU/storage/connections, DynamoDB throttling, auth failure spike, event processing failures) and the `<prefix>-overview` dashboard (API, ECS, Messaging, Data, Security, Logs Insights) |
 | Terraform state | `bootstrap/`: private, versioned, encrypted S3 bucket; S3-native locking (`use_lockfile = true`) |
@@ -149,7 +149,7 @@ aws ecs update-service --cluster $(terraform output -raw ecs_cluster_name) --ser
 
 ```bash
 APP=$(terraform -chdir=infra/terraform/environments/dev output -raw app_url)
-curl -sI  $APP/                      # 200 - SvelteKit SSR through CloudFront -> ALB -> web
+curl -sI  $APP/                      # 303 -> /onboarding - SvelteKit SSR through CloudFront -> ALB -> web
 curl -s -o /dev/null -w '%{http_code}\n' $APP/onboarding            # 200 - sign in / register page
 curl -s -o /dev/null -w '%{http_code}\n' $APP/api/activities        # 401 - routed to activity-service (needs a bearer token)
 curl -s -o /dev/null -w '%{http_code}\n' $APP/api/analytics/me/summary    # 401 - analytics-service

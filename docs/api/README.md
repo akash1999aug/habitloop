@@ -31,10 +31,11 @@ through the gateway, locally on `http://localhost:8080` and in AWS on the CloudF
 
 | Topic | Convention |
 |---|---|
-| Base path | `/api/<area>/…`, routed by path on the ALB / nginx gateway. `/internal/*` routes are service-to-service only and are never exposed. |
+| Base path | `/api/<area>/…`, routed by path on the ALB / nginx gateway. `/internal/*` routes are service-to-service only and are never routed by the gateway or ALB (the OpenAPI files list them for reference only). |
 | Authentication | `Authorization: Bearer <accessToken>` from `POST /api/auth/login` or `/register`. The token is an RS256 JWT (15 min) with claims `sub`, `tid` (tenant), `tslug`, `role`, `name`, `email`, `tz`. Renew it with `POST /api/auth/refresh` (rotating refresh token). Public keys: `/.well-known/jwks.json` on the User Service. |
 | Tenancy | The tenant always comes from the token. Resources of other tenants or users return **404**. |
 | Validation | Unknown fields are rejected (`400`). Ids are UUIDs, dates `YYYY-MM-DD`, times `HH:mm`, and time zones are IANA names. |
+| Throttling | Failed sign-ins and join-code guesses: `429` after 10 failures per client within 5 minutes. Live-update streams: `429` beyond 5 open streams per user. |
 | Errors | `{ "statusCode": 409, "error": "Conflict", "message": "…" \| ["…"], "requestId": "…", "path": "/api/…", "timestamp": "…" }` |
 | Tracing | Send or receive `x-request-id`. It is propagated to downstream calls and events. |
 | Webhooks | `POST /api/integrations/webhooks/{provider}/{connectionId}` with `x-habitloop-timestamp` (unix seconds, ±300 s) and `x-habitloop-signature: sha256=<hex HMAC-SHA256(secret, "<timestamp>.<rawBody>")>`. Responses: `202` accepted, `200` duplicate, `401` bad signature, `409` disconnected. |
@@ -43,7 +44,7 @@ through the gateway, locally on `http://localhost:8080` and in AWS on the CloudF
 
 | Method and path | Description |
 |---|---|
-| `GET /api/recommendations?status=PENDING\|ACCEPTED\|DISMISSED\|EXPIRED\|all` | list your recommendations (default PENDING, sorted by confidence) |
+| `GET /api/recommendations?status=PENDING\|ACCEPTED\|DISMISSED\|EXPIRED\|all` | list your recommendations (default PENDING, sorted by confidence); optional `activityId=<uuid>` filter |
 | `GET /api/recommendations/{id}` | one recommendation with its evidence (hour/weekday histograms, window, sample size) |
 | `POST /api/recommendations/refresh` | regenerate suggestions for all your active activities now |
 | `POST /api/recommendations/{id}/accept` | apply the suggested schedule through the Activity Service; returns `{ recommendation, activity }`. `409` if it is no longer pending |

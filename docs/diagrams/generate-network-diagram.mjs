@@ -78,7 +78,7 @@ icon('igw', 'Internet Gateway', 'internet_gateway', 'network', 1060, 100, 44, tr
 group('pub', 'Public subnets  10.20.0.0/24 (AZ-a) · 10.20.1.0/24 (AZ-b)', 450, 200, 780, 170, groups.publicSubnet);
 icon('alb', 'Application Load\nBalancer (path rules)', 'elastic_load_balancing', 'network', 520, 240);
 icon('nat', 'NAT Gateway\n(app-tier egress)', 'nat_gateway', 'network', 1040, 240);
-note('albsg', 'alb-sg: 80/443 only from the CloudFront origin-facing prefix list + X-Origin-Verify header check, so nothing else can reach the ALB', 660, 245, 280, 70, '#248814');
+note('albsg', 'alb-sg: port 80 or 443 (one listener) only from the CloudFront origin-facing prefix list + X-Origin-Verify header check, so nothing else can reach the ALB', 660, 245, 280, 70, '#248814');
 
 group('app', 'Private application subnets  10.20.10.0/24 · 10.20.11.0/24', 450, 390, 780, 400, groups.privateSubnet);
 group('ecs', 'Amazon ECS on Fargate - cluster habitloop (Container Insights, auto scaling)  ·  ECS Service Connect namespace habitloop.local', 470, 430, 740, 300, groups.cluster);
@@ -99,7 +99,7 @@ svc.forEach(([id, label], i) => {
 note('appnote', 'app-sg: service ports only from alb-sg + intra-service (Service Connect). Each task has its own least-privilege IAM task role and log group. Scaling: CPU/memory target tracking; analytics & recommendation also scale on SQS queue depth.', 470, 735, 740, 50, '#147EBA');
 
 group('data', 'Private data subnets  10.20.20.0/24 · 10.20.21.0/24  (no route to the internet)', 450, 810, 780, 210, groups.dataSubnet);
-icon('rds', 'Amazon RDS\nPostgreSQL 17 (Multi-AZ)\nencrypted, force SSL', 'rds', 'database', 520, 860);
+icon('rds', 'Amazon RDS\nPostgreSQL 17, Multi-AZ optional\nencrypted, force SSL', 'rds', 'database', 520, 860);
 note('dbs', 'database per service + least-privilege role:\nuser_db · activity_db · challenge_db · integration_db\nRow-Level Security per tenant', 640, 865, 300, 60, '#8E1E9C');
 note('rdssg', 'rds-sg: 5432 only from app-sg', 640, 935, 220, 20, '#8E1E9C');
 icon('vpce', 'Gateway endpoints\nS3 + DynamoDB', 'endpoints', 'network', 1050, 880, 48);

@@ -32,7 +32,7 @@ continuous delivery.
 - An AWS account and credentials with admin rights for the first deployment (`aws sts get-caller-identity` works).
 - AWS CLI v2, Terraform ≥ 1.10 (validated with 1.17.2), Docker with buildx, Node.js 24, Git Bash or a POSIX shell.
 - Optional: a Route 53 hosted zone for a custom domain. Certificates are then issued automatically and the CloudFront → ALB hop also uses HTTPS.
-- Rough cost while running (us-east-1): about USD 5–8 per day, mostly NAT gateway, ALB, Fargate tasks and RDS. Tear down with `infra/scripts/destroy.sh`.
+- Rough cost while running (us-east-1): about USD 5–7 per day, mostly NAT gateway, ALB, Fargate tasks and RDS (see the cost table in the [Terraform README](../infra/terraform/README.md)). Tear down with `infra/scripts/destroy.sh`.
 
 ## 3. Deploy step by step
 
@@ -62,13 +62,13 @@ infra/scripts/deploy.sh --auto-approve
 | 4 | runs the `db-bootstrap` ECS task and waits | databases and least-privilege roles created on RDS |
 | 5 | `aws ecs update-service --force-new-deployment` for each service | services restart, run their migrations and become healthy |
 | 6 | builds the web app, `aws s3 sync build/client`, CloudFront invalidation | static assets served from S3 through CloudFront |
-| 7 | smoke test | `/` → 200, `/api/activities` → 401 |
+| 7 | smoke test (prints the status codes) | `GET /` → 303 (redirect to `/onboarding`), `GET /onboarding` → 200 |
 
 ### Verify
 
 ```bash
 APP=$(terraform -chdir=infra/terraform/environments/dev output -raw app_url)
-curl -sI "$APP/"                                                        # 200 - SSR via CloudFront → ALB → web
+curl -sI "$APP/onboarding"                                              # 200 - SSR via CloudFront → ALB → web ("/" answers 303 → /onboarding)
 curl -s -o /dev/null -w '%{http_code}\n' "$APP/api/recommendations"    # 401 - routed to recommendation-service
 curl -m 8 -s -o /dev/null -w '%{http_code}\n' "http://$(terraform -chdir=infra/terraform/environments/dev output -raw alb_dns_name)/"   # times out: only CloudFront may reach the ALB
 
@@ -77,8 +77,8 @@ npx newman run docs/api/HabitLoop.postman_collection.json --env-var baseUrl="$AP
 ```
 
 Then open `$APP` in a browser and follow the [user walkthrough](walkthrough.md). Use the Postman AWS
-environment, or run `docker compose --profile seed run --rm -e API_BASE_URL=$APP seed`, to load the demo
-community into AWS.
+environment, or run `docker compose --profile seed run --rm --no-deps -e API_BASE_URL=$APP seed`, to load the demo
+community into AWS (`--no-deps` keeps the local stack from starting).
 
 ### Continuous delivery (optional)
 
@@ -86,7 +86,9 @@ community into AWS.
 2. In the GitHub repository settings, add:
    - the secret `AWS_DEPLOY_ROLE_ARN` (from the output `github_deploy_role_arn`)
    - the variables `TF_STATE_BUCKET`, `AWS_REGION` (optional) and `TF_VARS` (your `terraform.tfvars`)
-3. From then on, `.github/workflows/deploy.yml` builds, pushes, applies and syncs on every push to `main`.
+3. From then on, `.github/workflows/deploy.yml` builds, pushes, applies and syncs on every push to `main` that changes
+   deployable code (services, Lambda, frontend, packages, Terraform, event rules, the Postgres init script, the npm
+   manifests or the workflow itself), and on manual dispatch.
 
 ### Operations
 
@@ -95,6 +97,12 @@ community into AWS.
 - **Replay events:** EventBridge archive → *Start replay*. Consumers are idempotent.
 - **Dead letters:** an alarm fires on any DLQ message. Inspect it in SQS and redrive it once fixed.
 - **Rollback:** the ECS deployment circuit breaker rolls back automatically. To roll back by hand, re-run `deploy.sh` with an older `IMAGE_TAG`.
+- **Client addresses (login throttling):** CloudFront and the ALB each append to `X-Forwarded-For`, so the services
+  trust exactly two proxy hops (`TRUST_PROXY_HOPS=2`) and the web BFF reads the second entry from the right
+  (`XFF_DEPTH=2`) and forwards it to the User Service. If you change the proxy chain (another CDN or proxy in front),
+  adjust both values, then check that `auth.login_failed` log lines show real client addresses.
+- **API docs:** Swagger UI (`/api/<service>/docs`) is enabled in this demo environment. Set `enable_api_docs = false`
+  in `terraform.tfvars` (it drives `SWAGGER_ENABLED`) to hide it in production, together with `enable_demo_tools = false`.
 - **Teardown:** `infra/scripts/destroy.sh`.
 
 ## 4. Deployment evidence (console screenshots)

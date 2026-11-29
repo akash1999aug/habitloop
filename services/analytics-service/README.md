@@ -28,8 +28,9 @@ harmless (idempotent by construction). Processed event ids are also recorded (`E
 | Challenge meta / participant progress | `T#<tenant>#C#<challengeId>` | `META` / `P#<user>` |
 | Processed event marker | `EVT#analytics-service#<eventId>` | `EVT` |
 
-Every partition key starts with the tenant taken from the verified JWT or the event, so tenants cannot read
-each other's data; id segments are validated so a crafted id can't inject the `#` separator.
+Every data partition key starts with the tenant (`T#<tenant>…`) taken from the verified JWT or the event, so tenants
+cannot read each other's data; only the processed-event markers (`EVT#…`) are keyed by consumer and event id. Id
+segments are validated so a crafted id can't inject the `#` separator.
 
 ## API
 
@@ -38,15 +39,16 @@ each other's data; id segments are validated so a crafted id can't inject the `#
 | `GET /api/analytics/me/summary` | totals, streaks, per-activity stats |
 | `GET /api/analytics/me/trends?days=30` | daily done/missed series (7–180 days) |
 | `GET /api/analytics/activities/:id` | stats + histograms for one activity |
-| `GET /api/analytics/challenges/:id/leaderboard` | challenge ranking |
+| `GET /api/analytics/challenges/:id/leaderboard` | challenge ranking (PRIVATE challenges: owner and active participants only) |
 | `GET /api/analytics/cohorts?weeks=8` | retention by signup week |
-| `GET /api/analytics/stream` | SSE `connected` / `analytics.updated` / `heartbeat` |
+| `GET /api/analytics/stream` | SSE `connected` / `analytics.updated` / `heartbeat` (at most `STREAM_MAX_PER_USER` open streams per user, 429 beyond) |
 | `GET /internal/tenants/:t/users/:u/activities[/:a/stats]` | stats for the Recommendation Service |
 
 Swagger UI: `/api/analytics/docs`.
 
 ## Configuration
 
-`PORT` (3005), `DYNAMODB_TABLE`, `DYNAMODB_CREATE_TABLES` (true locally), `STREAM_POLL_MS`, `SQS_QUEUE_URL`,
+`PORT` (3005), `DYNAMODB_TABLE` (`habitloop-analytics`), `DYNAMODB_CREATE_TABLES` (false; true locally),
+`STREAM_POLL_MS` (2000), `STREAM_HEARTBEAT_MS` (15000), `STREAM_MAX_PER_USER` (5), `SQS_QUEUE_URL`,
 `EVENT_BUS_NAME`, `JWKS_URL`, `INTERNAL_API_TOKEN`, `AWS_REGION` and the `AWS_ENDPOINT_URL_*` overrides for the
 local emulators.
