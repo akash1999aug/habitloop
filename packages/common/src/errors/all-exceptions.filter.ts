@@ -14,6 +14,16 @@ interface PgLikeError {
   driverError?: { code?: string; detail?: string };
 }
 
+/**
+ * `instanceof HttpException` is not enough: if `@nestjs/common` is ever loaded twice (e.g. a duplicate install,
+ * or Windows drive-letter casing producing two ESM module URLs for the same file), the classes differ.
+ * Recognise HTTP exceptions by shape as well.
+ */
+function isHttpException(e: unknown): e is HttpException {
+  if (e instanceof HttpException) return true;
+  return typeof e === 'object' && e !== null && typeof (e as HttpException).getStatus === 'function' && typeof (e as HttpException).getResponse === 'function';
+}
+
 function statusText(status: number): string {
   const name = HttpStatus[status];
   if (!name) return 'Error';
@@ -43,7 +53,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let message: string | string[] = 'Internal server error';
     let error = statusText(status);
 
-    if (exception instanceof HttpException) {
+    if (isHttpException(exception)) {
       status = exception.getStatus();
       const body = exception.getResponse();
       error = statusText(status);
