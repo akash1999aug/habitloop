@@ -4,7 +4,6 @@
   "private": true,
   "description": "HabitLoop - a multi-tenant habit tracking and community challenge platform with wearable/partner integrations and personalised schedule recommendations.",
   "type": "module",
-  "license": "MIT",
   "workspaces": [
     "packages/contracts",
     "packages/common",

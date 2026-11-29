@@ -1,0 +1,9 @@
+# Normalise line endings to LF so shell scripts and configs mounted into Linux containers
+# (e.g. infra/local/postgres/init-databases.sh) work even on Windows clones with core.autocrlf=true.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.jar binary
+*.zip binary
