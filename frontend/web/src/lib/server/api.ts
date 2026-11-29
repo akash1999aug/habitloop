@@ -54,12 +54,16 @@ interface CallOptions {
   body?: unknown;
   query?: Query;
   timeoutMs?: number;
+  headers?: Record<string, string>;
 }
+
+/** Forwards the browser's address so per-client limits (e.g. login throttling) don't treat every user as the BFF. */
+const clientHeaders = (clientIp?: string): Record<string, string> => (clientIp ? { 'x-forwarded-for': clientIp } : {});
 
 async function call<T>(base: string, method: string, path: string, token: string | null, opts: CallOptions = {}): Promise<T> {
   const url = new URL(path, `${base}/`);
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { accept: 'application/json', ...opts.headers };
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
   let res: Response;
@@ -95,8 +99,10 @@ export function api(token: string | null) {
   const rc = <T>(m: string, p: string, o?: CallOptions) => call<T>(RECOMMENDATION_SERVICE_URL, m, p, token, o);
   return {
     auth: {
-      register: (body: Record<string, unknown>) => call<AuthResponseDto>(USER_SERVICE_URL, 'POST', '/api/auth/register', null, { body }),
-      login: (body: { tenantSlug: string; email: string; password: string }) => call<AuthResponseDto>(USER_SERVICE_URL, 'POST', '/api/auth/login', null, { body }),
+      register: (body: Record<string, unknown>, clientIp?: string) =>
+        call<AuthResponseDto>(USER_SERVICE_URL, 'POST', '/api/auth/register', null, { body, headers: clientHeaders(clientIp) }),
+      login: (body: { tenantSlug: string; email: string; password: string }, clientIp?: string) =>
+        call<AuthResponseDto>(USER_SERVICE_URL, 'POST', '/api/auth/login', null, { body, headers: clientHeaders(clientIp) }),
       refresh: (refreshToken: string) => call<AuthResponseDto>(USER_SERVICE_URL, 'POST', '/api/auth/refresh', null, { body: { refreshToken } }),
       logout: (refreshToken: string) => call<void>(USER_SERVICE_URL, 'POST', '/api/auth/logout', null, { body: { refreshToken } }),
     },

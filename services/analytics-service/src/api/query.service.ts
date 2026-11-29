@@ -100,8 +100,9 @@ export class AnalyticsQueryService {
     const meta = await this.repo.getChallengeMeta(tenantId, challengeId);
     if (!meta) throw new NotFoundException('Challenge not found');
     const participants = await this.repo.listParticipants(tenantId, challengeId);
-    // private challenges are only visible to their owner and their participants
-    const involved = meta.ownerId === userId || participants.some((p) => p.userId === userId);
+    // private challenges are only visible to their owner and their ACTIVE participants (people who left lose access,
+    // matching the Challenge Service visibility rules)
+    const involved = meta.ownerId === userId || participants.some((p) => p.userId === userId && p.status === 'ACTIVE');
     if (meta.visibility === 'PRIVATE' && !involved) throw new NotFoundException('Challenge not found');
     const fresh = await mapLimit(participants, REFRESH_CONCURRENCY, (p) => this.aggregator.freshParticipant(p));
     return rankLeaderboard(

@@ -51,6 +51,13 @@ test('maps Postgres constraint errors and hides unknown errors', () => {
   const { host: h, sent } = host();
   filter.catch({ code: '23505' }, h);
   assert.equal(sent.status, 409);
+  // an impossible date such as 2026-02-31 is the client's mistake, not a server error
+  for (const code of ['22007', '22008']) {
+    const { host: hd, sent: sd } = host();
+    filter.catch({ code }, hd);
+    assert.equal(sd.status, 400);
+    assert.equal(sd.body?.message, 'Invalid date or time value');
+  }
   const { host: h2, sent: s2 } = host();
   filter.catch(new Error('boom: secret details'), h2);
   assert.equal(s2.status, 500);

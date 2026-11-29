@@ -49,7 +49,8 @@ export class UsersService {
   async members(user: AuthUser, q?: string): Promise<MemberResponse[]> {
     const rows = await this.db.run(user.tenantId, (m) => {
       const qb = m.getRepository(UserEntity).createQueryBuilder('u').orderBy('u.display_name', 'ASC').limit(100);
-      if (q?.trim()) qb.where('(u.display_name ILIKE :q OR u.email ILIKE :q)', { q: `%${q.trim().replace(/[%_]/g, '')}%` });
+      // display name only: matching on email would let members probe other members' (hidden) email addresses
+      if (q?.trim()) qb.where('u.display_name ILIKE :q', { q: `%${q.trim().replace(/[%_\\]/g, '')}%` });
       return qb.getMany();
     });
     return rows.map((u) => ({ id: u.id, displayName: u.displayName, role: u.role, createdAt: new Date(u.createdAt).toISOString() }));

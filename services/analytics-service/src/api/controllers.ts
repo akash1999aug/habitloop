@@ -1,4 +1,16 @@
-import { Controller, Get, Inject, Param, ParseUUIDPipe, Query, Sse, type BeforeApplicationShutdown, type MessageEvent } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  Sse,
+  type BeforeApplicationShutdown,
+  type MessageEvent,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiProduces, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import type { Observable } from 'rxjs';
 import { ApiStandardErrors, CurrentUser, InternalOnly, getLogger, type AuthUser } from '@habitloop/common';
@@ -21,7 +33,10 @@ import {
   TrendsQuery,
 } from './dto.js';
 import { AnalyticsQueryService } from './query.service.js';
-import { closeAllStreams, openAnalyticsStream, STREAM_SETTINGS, type StreamSettings } from './stream.js';
+import { closeAllStreams, openAnalyticsStream, openStreamsFor, STREAM_SETTINGS, trackStream, type StreamSettings } from './stream.js';
+
+/** A browser tab needs one stream; a few tabs are fine, hundreds per user are not. */
+const MAX_STREAMS_PER_USER = Number(process.env.STREAM_MAX_PER_USER ?? 5);
 
 @ApiTags('analytics')
 @ApiBearerAuth('bearer')
@@ -107,13 +122,18 @@ export class AnalyticsController implements BeforeApplicationShutdown {
   @ApiProduces('text/event-stream')
   @ApiOkResponse({ description: 'text/event-stream; `data` of connected / analytics.updated events is an AnalyticsStreamEventDto', type: AnalyticsStreamEventResponse })
   @ApiStandardErrors()
-  stream(@CurrentUser() user: AuthUser): Promise<Observable<MessageEvent>> {
-    return openAnalyticsStream({
+  async stream(@CurrentUser() user: AuthUser): Promise<Observable<MessageEvent>> {
+    const key = `${user.tenantId}:${user.userId}`;
+    if (openStreamsFor(key) >= MAX_STREAMS_PER_USER) {
+      throw new HttpException({ statusCode: 429, error: 'Too Many Requests', message: 'Too many open live-update streams' }, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const source = await openAnalyticsStream({
       ...this.streamSettings,
       readHead: () => this.queries.streamHead(user),
       now: () => this.clock.now(),
       onPollError: (err) => this.logger.failure('Stream poll failed', err, { userId: user.userId }),
     });
+    return trackStream(key, source);
   }
 }
 

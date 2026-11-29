@@ -41,11 +41,17 @@ export function requireSession(locals: App.Locals): { user: App.SessionUser; tok
 
 /**
  * Maps an error thrown by a downstream service call inside a form action to a `fail()` result.
- * Expired sessions go back to onboarding; unknown errors are re-thrown (500 + handleError).
+ * For signed-in actions a 401 means an expired session (back to onboarding); for anonymous ones (sign-in,
+ * registration) it means wrong credentials and is shown on the form. Unknown errors are re-thrown (500 + handleError).
  */
-export function toFailure(action: string, err: unknown, values?: Record<string, unknown>): ActionFailure<FormFailure> {
+export function toFailure(
+  action: string,
+  err: unknown,
+  values?: Record<string, unknown>,
+  opts: { anonymous?: boolean } = {},
+): ActionFailure<FormFailure> {
   if (err instanceof ApiError) {
-    if (err.status === 401) redirect(303, '/onboarding');
+    if (err.status === 401 && !opts.anonymous) redirect(303, '/onboarding');
     return fail(err.status >= 500 ? 502 : err.status, { error: err.message, action, values });
   }
   throw err;

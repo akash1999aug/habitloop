@@ -66,6 +66,10 @@ export function loadBaseConfig(serviceName: string, defaultPort: number): BaseCo
   // make the service name available to loggers created during module construction
   process.env.SERVICE_NAME = serviceName;
   const awsEndpoint = envOptional('AWS_ENDPOINT_URL');
+  if (env('NODE_ENV', 'development') === 'production' && !envOptional('INTERNAL_API_TOKEN')) {
+    // never fall back to the well-known development token in production
+    throw new Error('INTERNAL_API_TOKEN must be set when NODE_ENV=production');
+  }
   return {
     serviceName,
     version: env('SERVICE_VERSION', 'dev'),

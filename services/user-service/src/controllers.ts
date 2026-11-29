@@ -28,8 +28,8 @@ export class AuthController {
   @ApiOperation({ summary: 'Register a user - creating a new tenant (ADMIN) or joining one with its join code (MEMBER)' })
   @ApiCreatedResponse({ type: AuthResponse })
   @ApiStandardErrors(409)
-  register(@Body() dto: RegisterDto): Promise<AuthResponseDto> {
-    return this.auth.register(dto);
+  register(@Body() dto: RegisterDto, @Req() req: Request): Promise<AuthResponseDto> {
+    return this.auth.register(dto, req.ip ?? 'unknown');
   }
 
   @Public()
@@ -86,7 +86,7 @@ export class UsersController {
 
   @Get()
   @ApiOperation({ summary: 'Members of the current tenant (used to invite people to challenges)' })
-  @ApiQuery({ name: 'q', required: false, description: 'Filter by name or email' })
+  @ApiQuery({ name: 'q', required: false, description: 'Filter by display name' })
   @ApiOkResponse({ type: [MemberResponse] })
   @ApiStandardErrors()
   members(@CurrentUser() user: AuthUser, @Query('q') q?: string): Promise<MemberResponse[]> {

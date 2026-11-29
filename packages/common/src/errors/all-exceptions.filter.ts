@@ -7,6 +7,8 @@ import type { JsonLogger } from '../logging/logger.js';
 const PG_UNIQUE_VIOLATION = '23505';
 const PG_FK_VIOLATION = '23503';
 const PG_INVALID_TEXT = '22P02';
+/** invalid_datetime_format / datetime_field_overflow (e.g. `2026-13-45`) */
+const PG_BAD_DATETIME = new Set(['22007', '22008']);
 
 interface PgLikeError {
   code?: string;
@@ -78,6 +80,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status = HttpStatus.BAD_REQUEST;
         error = 'Bad Request';
         message = 'Malformed identifier';
+      } else if (code && PG_BAD_DATETIME.has(code)) {
+        status = HttpStatus.BAD_REQUEST;
+        error = 'Bad Request';
+        message = 'Invalid date or time value';
       }
     }
 

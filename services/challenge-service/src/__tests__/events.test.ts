@@ -151,9 +151,12 @@ function envelope<T>(detailType: string, data: T, overrides: { eventId?: string;
   };
 }
 
+/** Activity created when the seeded participant joined (check-ins must come from this activity). */
+const PARTICIPANT_ACTIVITY_ID = 'aaaaaaaa-0000-4000-8000-000000000001';
+
 const logged = (overrides: Partial<ActivityLoggedData> = {}): ActivityLoggedData => ({
   logId: randomUUID(),
-  activityId: randomUUID(),
+  activityId: PARTICIPANT_ACTIVITY_ID,
   activityName: '10K Steps',
   category: 'FITNESS',
   status: 'DONE',
@@ -168,7 +171,7 @@ const logged = (overrides: Partial<ActivityLoggedData> = {}): ActivityLoggedData
 
 function seedParticipant(manager: InMemoryManager, challengeId: string, userId: string, status: 'ACTIVE' | 'LEFT' = 'ACTIVE'): void {
   manager.table(ParticipantEntity).push(
-    Object.assign(new ParticipantEntity(), { challengeId, userId, tenantId: 't', displayName: 'Mei', activityId: randomUUID(), status, joinedAt: new Date(), leftAt: null }),
+    Object.assign(new ParticipantEntity(), { challengeId, userId, tenantId: 't', displayName: 'Mei', activityId: PARTICIPANT_ACTIVITY_ID, status, joinedAt: new Date(), leftAt: null }),
   );
 }
 
@@ -250,4 +253,13 @@ test('UserProfileUpdated without a display name does nothing', async () => {
   const { consumer, queries } = consumerSetup();
   await consumer.onUserProfileUpdated(envelope<UserProfileUpdatedData>(DetailTypes.UserProfileUpdated, { userId: randomUUID(), displayName: '', timezone: 'UTC' }));
   assert.equal(queries.length, 0);
+});
+
+test("ActivityLogged from an activity that is not the participant's challenge activity is ignored (no forged check-ins)", async () => {
+  const { consumer, manager } = consumerSetup();
+  const challengeId = randomUUID();
+  const userId = randomUUID();
+  seedParticipant(manager, challengeId, userId);
+  await consumer.onActivityLogged(envelope(DetailTypes.ActivityLogged, logged({ challengeId, activityId: randomUUID(), activityName: "SPAM" }), { userId }));
+  assert.equal(manager.table(FeedItemEntity).length, 0);
 });

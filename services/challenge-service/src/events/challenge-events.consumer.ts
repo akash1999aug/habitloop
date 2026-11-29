@@ -52,6 +52,12 @@ export class ChallengeEventsConsumer implements OnModuleInit {
       if (!(await markProcessed(m, SERVICE_NAME, detail.eventId))) return;
       const participant = await m.getRepository(ParticipantEntity).findOneBy({ challengeId, userId });
       if (!participant || participant.status !== ParticipantStatus.ACTIVE) return;
+      // only the activity created when joining counts - a user-created activity that merely carries the
+      // challengeId must not be able to post check-ins into the feed
+      if (participant.activityId !== data.activityId) {
+        this.logger.event('challenge.checkin_ignored', { challengeId, userId, activityId: data.activityId, reason: 'not the participant activity' }, 'warn');
+        return;
+      }
       await addFeedItem(m, {
         tenantId: detail.tenantId,
         challengeId,

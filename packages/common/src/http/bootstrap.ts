@@ -3,7 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import type { NextFunction, Request, Response } from 'express';
-import type { BaseConfig } from '../config.js';
+import { envBool, envInt, type BaseConfig } from '../config.js';
 import { AllExceptionsFilter } from '../errors/all-exceptions.filter.js';
 import { initLogger } from '../logging/logger.js';
 import { requestContextMiddleware } from '../logging/request-context.js';
@@ -60,7 +60,9 @@ export async function bootstrapService(opts: BootstrapOptions): Promise<NestExpr
     rawBody: opts.rawBody ?? false,
   });
   app.disable('x-powered-by');
-  app.set('trust proxy', true);
+  // Trust exactly the proxy hops in front of the service (nginx = 1; CloudFront + ALB = 2) so `req.ip` is the
+  // real client address. `true` would trust the left-most X-Forwarded-For entry, which clients can spoof.
+  app.set('trust proxy', envInt('TRUST_PROXY_HOPS', 1));
   app.use(requestContextMiddleware);
   app.use(securityHeaders);
   app.setGlobalPrefix('api', { exclude: PREFIX_EXCLUSIONS });
@@ -75,12 +77,15 @@ export async function bootstrapService(opts: BootstrapOptions): Promise<NestExpr
   app.useGlobalFilters(new AllExceptionsFilter(logger));
   app.enableShutdownHooks();
 
-  const document = buildOpenApiDocument(app, opts);
-  SwaggerModule.setup(`api/${opts.routePrefix}/docs`, app, document, {
-    jsonDocumentUrl: `api/${opts.routePrefix}/docs-json`,
-    customSiteTitle: opts.swagger.title,
-    swaggerOptions: { persistAuthorization: true, displayRequestDuration: true },
-  });
+  // Swagger UI / OpenAPI JSON (deliverable API docs); set SWAGGER_ENABLED=false to hide them in production.
+  if (envBool('SWAGGER_ENABLED', true)) {
+    const document = buildOpenApiDocument(app, opts);
+    SwaggerModule.setup(`api/${opts.routePrefix}/docs`, app, document, {
+      jsonDocumentUrl: `api/${opts.routePrefix}/docs-json`,
+      customSiteTitle: opts.swagger.title,
+      swaggerOptions: { persistAuthorization: true, displayRequestDuration: true },
+    });
+  }
 
   await app.listen(opts.config.port, '0.0.0.0');
   logger.info(`${opts.config.serviceName} listening`, { port: opts.config.port, docs: `/api/${opts.routePrefix}/docs` });

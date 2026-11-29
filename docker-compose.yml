@@ -26,6 +26,7 @@ x-aws-local: &aws-local
 
 x-service-env: &service-env
   NODE_ENV: production
+  TRUST_PROXY_HOPS: "1"
   LOG_LEVEL: ${LOG_LEVEL:-info}
   SERVICE_VERSION: local
   JWKS_URL: http://user-service:3001/.well-known/jwks.json
@@ -61,7 +62,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/local/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d integration_db"]
       interval: 5s
@@ -79,7 +80,7 @@ services:
     volumes:
       - dynamodb-data:/home/dynamodblocal/data
     ports:
-      - "${DYNAMODB_PORT:-8000}:8000"
+      - "127.0.0.1:${DYNAMODB_PORT:-8000}:8000"
     networks: [habitloop]
 
   elasticmq:
@@ -88,7 +89,7 @@ services:
     volumes:
       - ./infra/local/elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
     ports:
-      - "${ELASTICMQ_PORT:-9324}:9324"
+      - "127.0.0.1:${ELASTICMQ_PORT:-9324}:9324"
     networks: [habitloop]
 
   partner-event-processor:
@@ -117,7 +118,7 @@ services:
     volumes:
       - ./infra/events/rules.json:/config/rules.json:ro
     ports:
-      - "${EVENTBRIDGE_PORT:-4010}:4010"
+      - "127.0.0.1:${EVENTBRIDGE_PORT:-4010}:4010"
     depends_on:
       elasticmq: { condition: service_started }
       partner-event-processor: { condition: service_started }
@@ -245,6 +246,9 @@ services:
       JWT_AUDIENCE: habitloop
       COOKIE_SECURE: "false"
       DEMO_TOOLS: ${DEMO_TOOLS:-true}
+      # client address for per-client limits: last X-Forwarded-For entry (added by the nginx gateway)
+      ADDRESS_HEADER: X-Forwarded-For
+      XFF_DEPTH: "1"
     depends_on:
       user-service: { condition: service_started }
     networks: [habitloop]

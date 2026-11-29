@@ -24,6 +24,27 @@ export function openStreamCount(): number {
   return openStreams.size;
 }
 
+/** Open streams per caller (tenant:user), to bound the DynamoDB polling a single user can cause. */
+const streamsPerKey = new Map<string, number>();
+
+export function openStreamsFor(key: string): number {
+  return streamsPerKey.get(key) ?? 0;
+}
+
+/** Counts the subscriptions of `source` under `key` for as long as they are open. */
+export function trackStream(key: string, source: Observable<SseMessage>): Observable<SseMessage> {
+  return new Observable<SseMessage>((subscriber) => {
+    streamsPerKey.set(key, openStreamsFor(key) + 1);
+    const subscription = source.subscribe(subscriber);
+    return () => {
+      subscription.unsubscribe();
+      const left = openStreamsFor(key) - 1;
+      if (left <= 0) streamsPerKey.delete(key);
+      else streamsPerKey.set(key, left);
+    };
+  });
+}
+
 export interface StreamDeps extends StreamSettings {
   /** Reads the caller's current summary version (and last event). */
   readHead(): Promise<SummaryHead>;

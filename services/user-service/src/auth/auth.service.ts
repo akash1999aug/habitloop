@@ -41,11 +41,11 @@ export class AuthService {
     private readonly limiter: LoginRateLimiter,
   ) {}
 
-  async register(dto: RegisterDto): Promise<AuthResponseDto> {
+  async register(dto: RegisterDto, clientIp: string): Promise<AuthResponseDto> {
     const slug = dto.tenantSlug.toLowerCase();
     const email = dto.email.trim().toLowerCase();
-    const passwordHash = await hashPassword(dto.password);
 
+    // cheap checks first: an unknown tenant or a wrong join code must not cost a (deliberately slow) scrypt hash
     let tenantId: string;
     let role: UserRole;
     if (dto.tenantMode === 'CREATE') {
@@ -54,16 +54,21 @@ export class AuthService {
       tenantId = randomUUID();
       role = 'ADMIN';
     } else {
+      // join codes are throttled per client + tenant so they cannot be brute-forced
+      const limiterKey = `join|${clientIp}|${slug}`;
+      this.limiter.assertAllowed(limiterKey);
       const tenant = await this.db.system((m) => m.getRepository(TenantEntity).findOneBy({ slug }));
       if (!tenant) throw new NotFoundException(`Tenant '${slug}' was not found`);
       const code = (dto.joinCode ?? '').trim().toUpperCase();
       if (!timingSafeEqualStr(code, tenant.joinCode.toUpperCase())) {
+        this.limiter.recordFailure(limiterKey);
         this.logger.event('auth.join_code_rejected', { tenantSlug: slug }, 'warn');
         throw new ForbiddenException('Invalid join code for this tenant');
       }
       tenantId = tenant.id;
       role = 'MEMBER';
     }
+    const passwordHash = await hashPassword(dto.password);
 
     const { tenant, user, refresh } = await this.db.run(tenantId, async (m) => {
       const tenants = m.getRepository(TenantEntity);
@@ -155,7 +160,11 @@ export class AuthService {
       if (!row) return { error: 'Invalid refresh token' } as const;
       if (row.expiresAt.getTime() < Date.now()) return { error: 'Refresh token expired' } as const;
       if (row.revokedAt) {
-        const withinGrace = row.replacedBy !== null && Date.now() - row.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS;
+        // Grace only covers parallel requests racing on the same token: it requires the successor token to be
+        // still live. After logout or reuse detection (successor revoked) an old token can never resurrect the session.
+        const successor = row.replacedBy ? await tokens.findOneBy({ id: row.replacedBy }) : null;
+        const withinGrace =
+          successor !== null && successor.revokedAt === null && Date.now() - row.revokedAt.getTime() < REFRESH_REUSE_GRACE_MS;
         if (!withinGrace) {
           await tokens
             .createQueryBuilder()

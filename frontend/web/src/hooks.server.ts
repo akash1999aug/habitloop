@@ -1,5 +1,5 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
-import { api } from '#lib/server/api.ts';
+import { api, ApiError } from '#lib/server/api.ts';
 import { ACCESS_COOKIE, REFRESH_COOKIE, clearSessionCookies, setSessionCookies, verifyAccessToken } from '#lib/server/session.ts';
 
 /**
@@ -29,8 +29,9 @@ export const handle: Handle = async ({ event, resolve }) => {
         setSessionCookies(event.cookies, auth);
         event.locals.accessToken = auth.accessToken;
         event.locals.user = await verifyAccessToken(auth.accessToken);
-      } catch {
-        clearSessionCookies(event.cookies);
+      } catch (err) {
+        // only a rejected refresh token ends the session; a transient outage of the User Service must not log everyone out
+        if (err instanceof ApiError && (err.status === 400 || err.status === 401)) clearSessionCookies(event.cookies);
       }
     }
   }

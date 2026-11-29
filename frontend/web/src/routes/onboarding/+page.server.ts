@@ -9,21 +9,30 @@ export const load: PageServerLoad = ({ locals, url }) => {
   return { mode: url.searchParams.get('mode') === 'register' ? ('register' as const) : ('login' as const) };
 };
 
+/** Real client address (adapter-node honours ADDRESS_HEADER / XFF_DEPTH behind the gateway, ALB and CloudFront). */
+function clientAddress(getClientAddress: () => string): string | undefined {
+  try {
+    return getClientAddress();
+  } catch {
+    return undefined;
+  }
+}
+
 export const actions: Actions = {
-  login: async ({ request, cookies }) => {
+  login: async ({ request, cookies, getClientAddress }) => {
     const fd = await request.formData();
     const values = { tenantSlug: text(fd, 'tenantSlug').toLowerCase(), email: text(fd, 'email') };
     const password = text(fd, 'password');
     if (!values.tenantSlug || !values.email || !password) return invalid('login', 'Community, email and password are required.', values);
     try {
-      setSessionCookies(cookies, await api(null).auth.login({ ...values, password }));
+      setSessionCookies(cookies, await api(null).auth.login({ ...values, password }, clientAddress(getClientAddress)));
     } catch (err) {
-      return toFailure('login', err, values);
+      return toFailure('login', err, values, { anonymous: true });
     }
     redirect(303, '/dashboard');
   },
 
-  register: async ({ request, cookies }) => {
+  register: async ({ request, cookies, getClientAddress }) => {
     const fd = await request.formData();
     const tenantMode = text(fd, 'tenantMode') === 'CREATE' ? 'CREATE' : 'JOIN';
     const values = {
@@ -39,15 +48,18 @@ export const actions: Actions = {
     if (password.length < 8) return invalid('register', 'Choose a password with at least 8 characters.', values);
     if (tenantMode === 'JOIN' && !values.joinCode) return invalid('register', 'Enter the join code of the community.', values);
     try {
-      const auth = await api(null).auth.register({
-        ...values,
-        password,
-        tenantName: tenantMode === 'CREATE' ? values.tenantName : undefined,
-        joinCode: values.joinCode || undefined,
-      });
+      const auth = await api(null).auth.register(
+        {
+          ...values,
+          password,
+          tenantName: tenantMode === 'CREATE' ? values.tenantName : undefined,
+          joinCode: values.joinCode || undefined,
+        },
+        clientAddress(getClientAddress),
+      );
       setSessionCookies(cookies, auth);
     } catch (err) {
-      return toFailure('register', err, values);
+      return toFailure('register', err, values, { anonymous: true });
     }
     redirect(303, '/onboarding/first-habit');
   },

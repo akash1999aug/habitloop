@@ -2,6 +2,9 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { getLogger } from '@habitloop/common';
 import { config } from '../config.js';
 
+/** Upper bound of tracked keys per task (each failed key costs a few bytes). */
+const MAX_TRACKED_KEYS = 10_000;
+
 /**
  * Sliding-window limiter for failed logins (per client IP + tenant + email).
  * In-memory per task - in AWS an AWS WAF rate-based rule on the ALB/CloudFront complements it.
@@ -26,8 +29,9 @@ export class LoginRateLimiter {
   recordFailure(key: string): void {
     const recent = this.recent(key);
     recent.push(Date.now());
+    this.failures.delete(key); // re-insert to keep Map order = least recently failed first
     this.failures.set(key, recent);
-    if (this.failures.size > 10_000) this.prune();
+    if (this.failures.size > MAX_TRACKED_KEYS) this.prune();
   }
 
   reset(key: string): void {
@@ -39,9 +43,14 @@ export class LoginRateLimiter {
     return (this.failures.get(key) ?? []).filter((t) => now - t < this.windowMs);
   }
 
+  /** Drops expired windows, then - if still over the cap - the least recently failed keys (bounded memory). */
   private prune(): void {
     for (const key of this.failures.keys()) {
       if (this.recent(key).length === 0) this.failures.delete(key);
+    }
+    for (const key of this.failures.keys()) {
+      if (this.failures.size <= MAX_TRACKED_KEYS) break;
+      this.failures.delete(key);
     }
   }
 }

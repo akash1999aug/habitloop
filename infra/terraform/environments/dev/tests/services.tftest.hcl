@@ -68,7 +68,8 @@ run "service_configuration" {
       output.service_environment["user-service"]["JWT_AUDIENCE"] == "habitloop" &&
       output.service_environment["user-service"]["NODE_ENV"] == "production" &&
       output.service_environment["user-service"]["SERVICE_VERSION"] == "test" &&
-      output.service_environment["user-service"]["LOG_LEVEL"] == "info"
+      output.service_environment["user-service"]["LOG_LEVEL"] == "info" &&
+      output.service_environment["user-service"]["TRUST_PROXY_HOPS"] == "2"
     )
     error_message = "user-service environment does not match the specification."
   }
@@ -130,6 +131,7 @@ run "service_configuration" {
     condition = (
       output.service_environment["web"]["PORT"] == "3000" &&
       output.service_environment["web"]["COOKIE_SECURE"] == "true" &&
+      output.service_environment["web"]["XFF_DEPTH"] == "2" &&
       output.service_environment["web"]["DEMO_TOOLS"] == "true" &&
       output.service_environment["web"]["USER_SERVICE_URL"] == "http://user-service:3001" &&
       output.service_environment["web"]["CHALLENGE_SERVICE_URL"] == "http://challenge-service:3003" &&

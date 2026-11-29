@@ -23,6 +23,8 @@ locals {
     JWKS_URL        = "${local.url["user-service"]}/.well-known/jwks.json"
     JWT_ISSUER      = "habitloop-user-service"
     JWT_AUDIENCE    = "habitloop"
+    # CloudFront + ALB append to X-Forwarded-For: trust exactly these 2 hops so req.ip is the real client
+    TRUST_PROXY_HOPS = "2"
   }
 
   # Postgres services: connection settings (user / password come from Secrets Manager below).
@@ -63,6 +65,9 @@ locals {
       JWT_AUDIENCE               = "habitloop"
       COOKIE_SECURE              = "true"
       DEMO_TOOLS                 = tostring(var.enable_demo_tools)
+      # adapter-node: client address = 2nd entry from the right of X-Forwarded-For (CloudFront, ALB)
+      ADDRESS_HEADER = "X-Forwarded-For"
+      XFF_DEPTH      = "2"
     }
 
     "user-service" = merge(local.nest_env, local.db_env["user-service"], {
