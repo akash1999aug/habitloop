@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/build
+**/.svelte-kit
+**/*.tsbuildinfo
+**/coverage
+**/.env
+**/.env.*
+.git
+.github
+docs
+infra/terraform
+**/*.log
+**/.DS_Store

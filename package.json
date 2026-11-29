@@ -1,0 +1,33 @@
+{
+  "name": "habitloop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HabitLoop - a multi-tenant habit tracking and community challenge platform with wearable/partner integrations and personalised schedule recommendations.",
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "packages/contracts",
+    "packages/common",
+    "packages/ui",
+    "services/user-service",
+    "services/activity-service",
+    "services/challenge-service",
+    "services/integration-service",
+    "services/analytics-service",
+    "services/recommendation-service",
+    "lambdas/partner-event-processor",
+    "tools/eventbridge-local",
+    "tools/seed",
+    "frontend/web"
+  ],
+  "engines": {
+    "node": ">=22.17"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "build:packages": "npm run build -w @habitloop/contracts -w @habitloop/common -w @habitloop/ui",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "clean": "npm run clean --workspaces --if-present"
+  }
+}
