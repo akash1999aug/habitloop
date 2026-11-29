@@ -15,7 +15,7 @@ create_db() {
       END IF;
     END
     \$\$;
-    SELECT 'CREATE DATABASE ${db} OWNER ${role}'
+    SELECT 'CREATE DATABASE ${db} OWNER ${role} ENCODING ''UTF8'' TEMPLATE template0'
      WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${db}')\gexec
     REVOKE ALL ON DATABASE ${db} FROM PUBLIC;
     GRANT CONNECT, TEMPORARY ON DATABASE ${db} TO ${role};

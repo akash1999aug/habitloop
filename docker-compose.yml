@@ -1,0 +1,282 @@
+# HabitLoop - complete local environment (mirrors the AWS architecture with local equivalents).
+#
+#   docker compose up -d --build             # build + start everything (first build takes a few minutes)
+#   docker compose --profile seed run --rm seed   # optional: load the demo community
+#   open http://localhost:8080               # web app (gateway)
+#
+# AWS service           -> local equivalent
+#   ALB path routing    -> nginx `gateway`            (infra/local/nginx/default.conf)
+#   ECS services        -> one container per service  (same images as ECR)
+#   RDS PostgreSQL      -> `postgres` (database + least-privilege role per service)
+#   DynamoDB            -> `dynamodb` (DynamoDB Local)
+#   EventBridge         -> `eventbridge` emulator     (routes from infra/events/rules.json, same file Terraform uses)
+#   SQS (+ DLQs)        -> `elasticmq`                (infra/local/elasticmq/elasticmq.conf)
+#   Lambda              -> `partner-event-processor`  (official AWS Lambda base image + Runtime Interface Emulator)
+#   Secrets Manager     -> variables from `.env` (copy .env.example)  |  CloudWatch -> `docker compose logs` (JSON logs)
+name: habitloop
+
+x-aws-local: &aws-local
+  AWS_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+  AWS_ENDPOINT_URL_EVENTBRIDGE: http://eventbridge:4010
+  AWS_ENDPOINT_URL_SQS: http://elasticmq:9324
+  AWS_ENDPOINT_URL_DYNAMODB: http://dynamodb:8000
+  EVENT_BUS_NAME: habitloop-events
+
+x-service-env: &service-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  SERVICE_VERSION: local
+  JWKS_URL: http://user-service:3001/.well-known/jwks.json
+  JWT_ISSUER: habitloop-user-service
+  JWT_AUDIENCE: habitloop
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-dev-internal-token-change-me}
+  SQS_WAIT_TIME_SECONDS: "10"
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_SSL: "false"
+
+x-node-service: &node-service
+  restart: unless-stopped
+  networks: [habitloop]
+  depends_on:
+    postgres: { condition: service_healthy }
+    eventbridge: { condition: service_healthy }
+    elasticmq: { condition: service_started }
+
+services:
+  # ------------------------------------------------------------------ data & messaging
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:-user_svc_local_pw}
+      ACTIVITY_DB_PASSWORD: ${ACTIVITY_DB_PASSWORD:-activity_svc_local_pw}
+      CHALLENGE_DB_PASSWORD: ${CHALLENGE_DB_PASSWORD:-challenge_svc_local_pw}
+      INTEGRATION_DB_PASSWORD: ${INTEGRATION_DB_PASSWORD:-integration_svc_local_pw}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/local/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d integration_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [habitloop]
+
+  dynamodb:
+    image: amazon/dynamodb-local:3.3.2
+    restart: unless-stopped
+    # root is needed to write to the named volume; data survives restarts
+    user: root
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/home/dynamodblocal/data"]
+    working_dir: /home/dynamodblocal
+    volumes:
+      - dynamodb-data:/home/dynamodblocal/data
+    ports:
+      - "${DYNAMODB_PORT:-8000}:8000"
+    networks: [habitloop]
+
+  elasticmq:
+    image: softwaremill/elasticmq-native:1.7.1
+    restart: unless-stopped
+    volumes:
+      - ./infra/local/elasticmq/elasticmq.conf:/opt/elasticmq.conf:ro
+    ports:
+      - "${ELASTICMQ_PORT:-9324}:9324"
+    networks: [habitloop]
+
+  partner-event-processor:
+    build:
+      context: .
+      dockerfile: lambdas/partner-event-processor/Dockerfile
+    image: habitloop/partner-event-processor:local
+    restart: unless-stopped
+    environment:
+      <<: *aws-local
+      PROCESSOR_VERSION: local
+    networks: [habitloop]
+
+  eventbridge:
+    build:
+      context: .
+      dockerfile: tools/eventbridge-local/Dockerfile
+    image: habitloop/eventbridge-local:local
+    restart: unless-stopped
+    environment:
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      SQS_ENDPOINT: http://elasticmq:9324
+      LAMBDA_PARTNER_EVENT_PROCESSOR_URL: http://partner-event-processor:8080/2015-03-31/functions/function/invocations
+    volumes:
+      - ./infra/events/rules.json:/config/rules.json:ro
+    ports:
+      - "${EVENTBRIDGE_PORT:-4010}:4010"
+    depends_on:
+      elasticmq: { condition: service_started }
+      partner-event-processor: { condition: service_started }
+    networks: [habitloop]
+
+  # ------------------------------------------------------------------ microservices
+  user-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/user-service/Dockerfile
+    image: habitloop/user-service:local
+    environment:
+      <<: [*aws-local, *service-env]
+      PORT: "3001"
+      DB_NAME: user_db
+      DB_USER: user_svc
+      DB_PASSWORD: ${USER_DB_PASSWORD:-user_svc_local_pw}
+      ACCESS_TOKEN_TTL_SECONDS: "900"
+      REFRESH_TOKEN_TTL_SECONDS: "604800"
+
+  activity-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/activity-service/Dockerfile
+    image: habitloop/activity-service:local
+    environment:
+      <<: [*aws-local, *service-env]
+      PORT: "3002"
+      DB_NAME: activity_db
+      DB_USER: activity_svc
+      DB_PASSWORD: ${ACTIVITY_DB_PASSWORD:-activity_svc_local_pw}
+      SQS_QUEUE_URL: http://elasticmq:9324/000000000000/activity-service-queue
+
+  challenge-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/challenge-service/Dockerfile
+    image: habitloop/challenge-service:local
+    environment:
+      <<: [*aws-local, *service-env]
+      PORT: "3003"
+      DB_NAME: challenge_db
+      DB_USER: challenge_svc
+      DB_PASSWORD: ${CHALLENGE_DB_PASSWORD:-challenge_svc_local_pw}
+      SQS_QUEUE_URL: http://elasticmq:9324/000000000000/challenge-service-queue
+      ACTIVITY_SERVICE_URL: http://activity-service:3002
+      USER_SERVICE_URL: http://user-service:3001
+
+  integration-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/integration-service/Dockerfile
+    image: habitloop/integration-service:local
+    environment:
+      <<: [*aws-local, *service-env]
+      PORT: "3004"
+      DB_NAME: integration_db
+      DB_USER: integration_svc
+      DB_PASSWORD: ${INTEGRATION_DB_PASSWORD:-integration_svc_local_pw}
+      SQS_QUEUE_URL: http://elasticmq:9324/000000000000/integration-service-queue
+      ACTIVITY_SERVICE_URL: http://activity-service:3002
+      INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:-OngX1zqE4U2kuh295ZlQAHe3JQpf2JKAYf7uroJ/14s=}
+      SELF_BASE_URL: http://127.0.0.1:3004
+      PUBLIC_BASE_URL: http://localhost:${GATEWAY_PORT:-8080}
+
+  analytics-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    image: habitloop/analytics-service:local
+    environment:
+      <<: [*aws-local, *service-env]
+      PORT: "3005"
+      DYNAMODB_TABLE: habitloop-analytics
+      DYNAMODB_CREATE_TABLES: "true"
+      STREAM_POLL_MS: "1500"
+      SQS_QUEUE_URL: http://elasticmq:9324/000000000000/analytics-service-queue
+    depends_on:
+      dynamodb: { condition: service_started }
+      eventbridge: { condition: service_healthy }
+      elasticmq: { condition: service_started }
+
+  recommendation-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/recommendation-service/Dockerfile
+    image: habitloop/recommendation-service:local
+    environment:
+      <<: [*aws-local, *service-env]
+      PORT: "3006"
+      DYNAMODB_TABLE: habitloop-recommendations
+      DYNAMODB_CREATE_TABLES: "true"
+      SQS_QUEUE_URL: http://elasticmq:9324/000000000000/recommendation-service-queue
+      ACTIVITY_SERVICE_URL: http://activity-service:3002
+      ANALYTICS_SERVICE_URL: http://analytics-service:3005
+    depends_on:
+      dynamodb: { condition: service_started }
+      eventbridge: { condition: service_healthy }
+      elasticmq: { condition: service_started }
+
+  # ------------------------------------------------------------------ frontend + gateway
+  web:
+    build:
+      context: .
+      dockerfile: frontend/web/Dockerfile
+    image: habitloop/web:local
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      ORIGIN: http://localhost:${GATEWAY_PORT:-8080}
+      USER_SERVICE_URL: http://user-service:3001
+      ACTIVITY_SERVICE_URL: http://activity-service:3002
+      CHALLENGE_SERVICE_URL: http://challenge-service:3003
+      INTEGRATION_SERVICE_URL: http://integration-service:3004
+      ANALYTICS_SERVICE_URL: http://analytics-service:3005
+      RECOMMENDATION_SERVICE_URL: http://recommendation-service:3006
+      JWT_ISSUER: habitloop-user-service
+      JWT_AUDIENCE: habitloop
+      COOKIE_SECURE: "false"
+      DEMO_TOOLS: ${DEMO_TOOLS:-true}
+    depends_on:
+      user-service: { condition: service_started }
+    networks: [habitloop]
+
+  gateway:
+    image: nginx:1.30-alpine
+    restart: unless-stopped
+    volumes:
+      - ./infra/local/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      web: { condition: service_started }
+    networks: [habitloop]
+
+  # ------------------------------------------------------------------ one-off: demo data
+  seed:
+    profiles: [seed]
+    build:
+      context: .
+      dockerfile: tools/seed/Dockerfile
+    image: habitloop/seed:local
+    environment:
+      API_BASE_URL: http://gateway:8080
+    depends_on:
+      gateway: { condition: service_started }
+    networks: [habitloop]
+
+networks:
+  habitloop:
+    name: habitloop
+
+volumes:
+  postgres-data:
+  dynamodb-data:
