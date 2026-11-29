@@ -1,13 +1,18 @@
-import type { MessageEvent as SseMessage } from '@nestjs/common';
+import { HttpException, HttpStatus, type MessageEvent as SseMessage } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import type { AnalyticsStreamEventDto } from '@habitloop/contracts';
 import type { SummaryHead } from '../store/items.js';
+
+/** Default of `STREAM_MAX_PER_USER`: a browser tab needs one stream; a few tabs are fine, hundreds per user are not. */
+export const DEFAULT_MAX_STREAMS_PER_USER = 5;
 
 export interface StreamSettings {
   /** How often the caller's summary version is polled while a connection is open. */
   pollMs: number;
   /** Interval of `heartbeat` messages that keep idle connections open through proxies and load balancers. */
   heartbeatMs: number;
+  /** Open streams allowed per caller in this process (`STREAM_MAX_PER_USER`, default 5). */
+  maxPerUser?: number;
 }
 
 export const STREAM_SETTINGS = Symbol('HL_ANALYTICS_STREAM_SETTINGS');
@@ -24,16 +29,31 @@ export function openStreamCount(): number {
   return openStreams.size;
 }
 
-/** Open streams per caller (tenant:user), to bound the DynamoDB polling a single user can cause. */
+/**
+ * Open streams per caller (tenant:user) in THIS process, to bound the DynamoDB polling a single user can cause.
+ * In-memory: with several service instances the fleet-wide limit is the per-instance limit times the instance count.
+ */
 const streamsPerKey = new Map<string, number>();
 
 export function openStreamsFor(key: string): number {
   return streamsPerKey.get(key) ?? 0;
 }
 
-/** Counts the subscriptions of `source` under `key` for as long as they are open. */
-export function trackStream(key: string, source: Observable<SseMessage>): Observable<SseMessage> {
+export function tooManyStreams(): HttpException {
+  return new HttpException({ statusCode: 429, error: 'Too Many Requests', message: 'Too many open live-update streams' }, HttpStatus.TOO_MANY_REQUESTS);
+}
+
+/**
+ * Counts the subscriptions of `source` under `key` for as long as they are open, at most `max` at a time.
+ * The limit is checked and the slot taken in the same synchronous step, so a burst of parallel requests cannot
+ * overshoot it; a rejected subscription errors with a 429 before any SSE header has been written.
+ */
+export function trackStream(key: string, source: Observable<SseMessage>, max = DEFAULT_MAX_STREAMS_PER_USER): Observable<SseMessage> {
   return new Observable<SseMessage>((subscriber) => {
+    if (openStreamsFor(key) >= max) {
+      subscriber.error(tooManyStreams());
+      return undefined;
+    }
     streamsPerKey.set(key, openStreamsFor(key) + 1);
     const subscription = source.subscribe(subscriber);
     return () => {
@@ -45,7 +65,7 @@ export function trackStream(key: string, source: Observable<SseMessage>): Observ
   });
 }
 
-export interface StreamDeps extends StreamSettings {
+export interface StreamDeps extends Pick<StreamSettings, 'pollMs' | 'heartbeatMs'> {
   /** Reads the caller's current summary version (and last event). */
   readHead(): Promise<SummaryHead>;
   now(): Date;

@@ -15,7 +15,7 @@ const DAILY_FALLBACK: ActivitySchedule = {
 };
 
 /**
- * Per-activity streaks (spec 7.1), evaluated against the activity's *current* schedule.
+ * Per-activity streaks (spec 8.1), evaluated against the activity's *current* schedule.
  *
  * Walking the scheduled days from the first logged day up to `today` (the local date in the activity's
  * time zone):

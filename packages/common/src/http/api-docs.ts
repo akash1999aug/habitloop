@@ -25,6 +25,7 @@ export function ApiStandardErrors(...extra: number[]): MethodDecorator & ClassDe
     404: 'Not found',
     409: 'Conflict',
     422: 'Unprocessable',
+    429: 'Too many requests',
     502: 'Upstream service failed',
   };
   return applyDecorators(

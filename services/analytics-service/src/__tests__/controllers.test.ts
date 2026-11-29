@@ -8,7 +8,7 @@ import type { ActivityStatsDto } from '@habitloop/contracts';
 import { CLOCK } from '../aggregation/clock.js';
 import { AnalyticsController, InternalAnalyticsController } from '../api/controllers.js';
 import { AnalyticsQueryService } from '../api/query.service.js';
-import { STREAM_SETTINGS } from '../api/stream.js';
+import { openStreamsFor, STREAM_SETTINGS } from '../api/stream.js';
 import type { SummaryHead } from '../store/items.js';
 
 /**
@@ -24,6 +24,7 @@ describe('controllers over HTTP', () => {
   let base: string;
   let head: SummaryHead = { version: 7 };
   let headReads = 0;
+  let headDelayMs = 0;
   const calls: string[] = [];
 
   const fake = {
@@ -35,6 +36,7 @@ describe('controllers over HTTP', () => {
     cohorts: async (_u: AuthUser, weeks: number) => (calls.push(`cohorts:${weeks}`), []),
     streamHead: async () => {
       headReads += 1;
+      if (headDelayMs) await new Promise((r) => setTimeout(r, headDelayMs));
       return head;
     },
   };
@@ -165,5 +167,29 @@ describe('controllers over HTTP', () => {
     const readsAfterDisconnect = headReads;
     await new Promise((r) => setTimeout(r, 400));
     assert.equal(headReads, readsAfterDisconnect, 'the poll timer is cleared when the client disconnects');
+  });
+
+  test('SSE: a burst of parallel connections cannot exceed the per-caller limit (default 5)', async () => {
+    const waitForSlots = async (n: number): Promise<void> => {
+      const deadline = Date.now() + 3000;
+      while (openStreamsFor('t-1:u-1') !== n && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+      assert.equal(openStreamsFor('t-1:u-1'), n);
+    };
+    await waitForSlots(0);
+    headDelayMs = 50; // every request passes the fast-path check before the first stream is subscribed
+    const ctrls = Array.from({ length: 9 }, () => new AbortController());
+    try {
+      const responses = await Promise.all(ctrls.map((c) => fetch(`${base}/analytics/stream`, { signal: c.signal })));
+      const statuses = responses.map((r) => r.status);
+      assert.equal(statuses.filter((st) => st === 200).length, 5, `statuses ${statuses.join(',')}`);
+      assert.equal(statuses.filter((st) => st === 429).length, 4, `statuses ${statuses.join(',')}`);
+      const rejected = responses.find((r) => r.status === 429);
+      assert.equal(((await rejected?.json()) as { statusCode: number }).statusCode, 429);
+      await waitForSlots(5);
+    } finally {
+      ctrls.forEach((c) => c.abort());
+      headDelayMs = 0;
+    }
+    await waitForSlots(0); // disconnected clients release their slots
   });
 });

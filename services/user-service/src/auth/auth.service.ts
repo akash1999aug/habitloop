@@ -11,7 +11,7 @@ import { UserEntity } from '../entities/user.entity.js';
 import { SigningKeyService } from '../keys/signing-key.service.js';
 import { toTenantDto, toUserDto } from '../mappers.js';
 import type { LoginDto, RegisterDto } from '../dto/auth.dto.js';
-import { LoginRateLimiter } from './login-rate-limiter.js';
+import { clientKey, JOIN_CODE_THROTTLED, LoginRateLimiter } from './login-rate-limiter.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from './password.js';
 
 /** Rotated tokens may be replayed for a short grace period (parallel requests racing to refresh). */
@@ -54,17 +54,19 @@ export class AuthService {
       tenantId = randomUUID();
       role = 'ADMIN';
     } else {
-      // join codes are throttled per client + tenant so they cannot be brute-forced
-      const limiterKey = `join|${clientIp}|${slug}`;
-      this.limiter.assertAllowed(limiterKey);
+      // join codes are throttled per client + tenant so they cannot be brute-forced; the slot is taken before the
+      // lookup so parallel guesses cannot overshoot the limit, and a correct code gives it back
+      const client = clientKey(clientIp);
+      const limiterKey = `join|${client}|${slug}`;
+      this.limiter.attempt(limiterKey, JOIN_CODE_THROTTLED);
       const tenant = await this.db.system((m) => m.getRepository(TenantEntity).findOneBy({ slug }));
       if (!tenant) throw new NotFoundException(`Tenant '${slug}' was not found`);
       const code = (dto.joinCode ?? '').trim().toUpperCase();
       if (!timingSafeEqualStr(code, tenant.joinCode.toUpperCase())) {
-        this.limiter.recordFailure(limiterKey);
-        this.logger.event('auth.join_code_rejected', { tenantSlug: slug }, 'warn');
+        this.logger.event('auth.join_code_rejected', { tenantSlug: slug, client }, 'warn');
         throw new ForbiddenException('Invalid join code for this tenant');
       }
+      this.limiter.release(limiterKey);
       tenantId = tenant.id;
       role = 'MEMBER';
     }
@@ -124,8 +126,10 @@ export class AuthService {
   async login(dto: LoginDto, clientIp: string): Promise<AuthResponseDto> {
     const slug = dto.tenantSlug.toLowerCase();
     const email = dto.email.trim().toLowerCase();
-    const limiterKey = `${clientIp}|${slug}|${email}`;
-    this.limiter.assertAllowed(limiterKey);
+    const client = clientKey(clientIp);
+    const limiterKey = `${client}|${slug}|${email}`;
+    // the slot is taken before the (slow) password check, so parallel guesses cannot overshoot the limit
+    this.limiter.attempt(limiterKey);
 
     const tenant = await this.db.system((m) => m.getRepository(TenantEntity).findOneBy({ slug }));
     const user = tenant
@@ -135,8 +139,10 @@ export class AuthService {
       : null;
     const passwordOk = await verifyPassword(dto.password, user?.passwordHash ?? (await dummyPasswordHash()));
     if (!tenant || !user || !passwordOk) {
-      this.limiter.recordFailure(limiterKey);
-      this.logger.event('auth.login_failed', { tenantSlug: slug, reason: !tenant ? 'unknown_tenant' : !user ? 'unknown_user' : 'bad_password' }, 'warn');
+      let reason = 'bad_password';
+      if (!tenant) reason = 'unknown_tenant';
+      else if (!user) reason = 'unknown_user';
+      this.logger.event('auth.login_failed', { tenantSlug: slug, client, reason }, 'warn');
       throw new UnauthorizedException('Invalid tenant, email or password');
     }
     this.limiter.reset(limiterKey);

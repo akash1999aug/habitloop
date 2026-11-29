@@ -55,7 +55,7 @@ interface UpdatedInfo {
 }
 
 /**
- * Applies HabitLoop events to the analytics table (spec 7.2). There is one public method per detail type so
+ * Applies HabitLoop events to the analytics table (spec 8.2). There is one public method per detail type so
  * tests and scripts can feed an EventBridge envelope straight in.
  *
  * Idempotency, in layers:

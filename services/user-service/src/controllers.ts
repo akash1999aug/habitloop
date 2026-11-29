@@ -27,6 +27,7 @@ export class AuthController {
   @Post('register')
   @ApiOperation({ summary: 'Register a user - creating a new tenant (ADMIN) or joining one with its join code (MEMBER)' })
   @ApiCreatedResponse({ type: AuthResponse })
+  @ApiTooManyRequestsResponse({ description: 'Too many invalid join codes from this client' })
   @ApiStandardErrors(409)
   register(@Body() dto: RegisterDto, @Req() req: Request): Promise<AuthResponseDto> {
     return this.auth.register(dto, req.ip ?? 'unknown');

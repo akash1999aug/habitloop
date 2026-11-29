@@ -18,6 +18,11 @@ export const GET: RequestHandler = async ({ locals, request }) => {
   } catch {
     return new Response('Analytics stream unavailable', { status: 502 });
   }
+  if (upstream.status === 429) {
+    // too many open tabs for this user on the instance: say so instead of pretending the service is down
+    await upstream.body?.cancel().catch(() => undefined);
+    return new Response('Too many open live-update streams', { status: 429, headers: { 'retry-after': '30' } });
+  }
   if (!upstream.ok || !upstream.body) return new Response('Analytics stream unavailable', { status: upstream.status === 401 ? 401 : 502 });
   return new Response(upstream.body, {
     headers: {

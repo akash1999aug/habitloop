@@ -9,11 +9,28 @@ export const load: PageServerLoad = ({ locals, url }) => {
   return { mode: url.searchParams.get('mode') === 'register' ? ('register' as const) : ('login' as const) };
 };
 
-/** Real client address (adapter-node honours ADDRESS_HEADER / XFF_DEPTH behind the gateway, ALB and CloudFront). */
+let warnedNoClientAddress = false;
+
+/**
+ * Real client address (adapter-node honours ADDRESS_HEADER / XFF_DEPTH behind the gateway, ALB and CloudFront).
+ * Without it the User Service throttles by the BFF's own address, so a misconfiguration is reported (once).
+ */
 function clientAddress(getClientAddress: () => string): string | undefined {
   try {
     return getClientAddress();
-  } catch {
+  } catch (err) {
+    if (!warnedNoClientAddress) {
+      warnedNoClientAddress = true;
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          time: new Date().toISOString(),
+          service: 'web',
+          msg: 'client address unavailable - check ADDRESS_HEADER / XFF_DEPTH against the proxy chain',
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    }
     return undefined;
   }
 }

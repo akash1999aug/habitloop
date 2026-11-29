@@ -78,7 +78,8 @@ export async function bootstrapService(opts: BootstrapOptions): Promise<NestExpr
   app.enableShutdownHooks();
 
   // Swagger UI / OpenAPI JSON (deliverable API docs); set SWAGGER_ENABLED=false to hide them in production.
-  if (envBool('SWAGGER_ENABLED', true)) {
+  const swagger = envBool('SWAGGER_ENABLED', true);
+  if (swagger) {
     const document = buildOpenApiDocument(app, opts);
     SwaggerModule.setup(`api/${opts.routePrefix}/docs`, app, document, {
       jsonDocumentUrl: `api/${opts.routePrefix}/docs-json`,
@@ -88,6 +89,6 @@ export async function bootstrapService(opts: BootstrapOptions): Promise<NestExpr
   }
 
   await app.listen(opts.config.port, '0.0.0.0');
-  logger.info(`${opts.config.serviceName} listening`, { port: opts.config.port, docs: `/api/${opts.routePrefix}/docs` });
+  logger.info(`${opts.config.serviceName} listening`, { port: opts.config.port, ...(swagger ? { docs: `/api/${opts.routePrefix}/docs` } : {}) });
   return app;
 }

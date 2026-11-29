@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, mock, test } from 'node:test';
-import type { MessageEvent } from '@nestjs/common';
+import type { HttpException, MessageEvent } from '@nestjs/common';
+import { Observable } from 'rxjs';
 import type { AnalyticsStreamEventDto } from '@habitloop/contracts';
-import { closeAllStreams, openAnalyticsStream, openStreamCount } from '../api/stream.js';
+import { closeAllStreams, openAnalyticsStream, openStreamCount, openStreamsFor, trackStream } from '../api/stream.js';
 import type { SummaryHead } from '../store/items.js';
 
 const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -191,6 +192,25 @@ describe('shutdown', () => {
     assert.equal(openStreamCount(), before + 1);
     sub.unsubscribe();
     assert.equal(openStreamCount(), before);
+  });
+});
+
+describe('trackStream (per-caller cap)', () => {
+  test('takes a slot atomically on subscription and rejects subscriptions beyond the limit with 429', () => {
+    const key = 't-cap:u-cap';
+    const source = new Observable<MessageEvent>(() => undefined); // stays open, like an SSE stream
+    const errors: unknown[] = [];
+    const subs = Array.from({ length: 5 }, () => trackStream(key, source, 3).subscribe({ error: (e: unknown) => errors.push(e) }));
+    assert.equal(openStreamsFor(key), 3);
+    assert.equal(errors.length, 2);
+    for (const e of errors) assert.equal((e as HttpException).getStatus(), 429);
+    subs[0].unsubscribe();
+    assert.equal(openStreamsFor(key), 2);
+    const again = trackStream(key, source, 3).subscribe({ error: (e: unknown) => errors.push(e) });
+    assert.equal(errors.length, 2, 'a freed slot can be reused');
+    assert.equal(openStreamsFor(key), 3);
+    [...subs, again].forEach((sub) => sub.unsubscribe());
+    assert.equal(openStreamsFor(key), 0, 'rejected subscriptions never held a slot');
   });
 });
 

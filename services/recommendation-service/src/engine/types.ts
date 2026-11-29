@@ -20,7 +20,7 @@ export interface Candidate {
   evidence: RecommendationEvidenceDto;
 }
 
-/** Tunable thresholds of the engine - the defaults implement spec 8.2. */
+/** Tunable thresholds of the engine - the defaults implement spec 9.2. */
 export interface EngineThresholds {
   /** TIMING: minimum number of logs (DONE + MISSED) and of DONE logs. */
   timingMinLogs: number;

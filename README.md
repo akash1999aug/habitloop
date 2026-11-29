@@ -203,7 +203,7 @@ These address the case study's trade-off that event-driven ingestion "requires i
 |---|---|
 | Tenant isolation | The tenant always comes from the verified JWT (`tid`) or event metadata, never from the request body. Postgres **Row-Level Security** policies use a per-transaction `app.tenant_id`, with `FORCE` so the table owner is filtered too. Tenant-owned DynamoDB keys start with `T#<tenant>` (only the processed-event idempotency markers are keyed `EVT#<consumer>#<eventId>`). |
 | Authentication | RS256 access tokens (15 min) signed only by user-service and verified everywhere through JWKS. Opaque rotating refresh tokens (7 days, stored hashed) with reuse detection; logout revokes the whole token family. scrypt password hashing, constant-time login. |
-| Abuse protection | Failed logins and join-code guesses are throttled per client (`LOGIN_MAX_ATTEMPTS` per `LOGIN_WINDOW_SECONDS`). The client address is read from `X-Forwarded-For` across a fixed number of trusted proxies only (`TRUST_PROXY_HOPS` in the services, `XFF_DEPTH` in the web BFF, which forwards the browser's address), so a spoofed header cannot reset the limit. Live-update streams are capped per user (`STREAM_MAX_PER_USER`). Swagger UI can be switched off with `SWAGGER_ENABLED=false`. |
+| Abuse protection | Failed sign-ins (per client address + tenant + e-mail) and join-code guesses (per client address + tenant) are throttled: `LOGIN_MAX_ATTEMPTS` per `LOGIN_WINDOW_SECONDS`. An attempt takes its slot before the slow check, so a burst of parallel requests cannot overshoot, and IPv6 clients count per /64. The client address is read from `X-Forwarded-For` across a fixed number of trusted proxies only (`TRUST_PROXY_HOPS` in the services, `XFF_DEPTH` in the web BFF, which forwards the browser's address), so a spoofed header cannot reset the limit. Live-update streams are capped per user and service instance (`STREAM_MAX_PER_USER`). These counters live in memory per task, so with several tasks the effective limits grow with the task count. Swagger UI can be switched off with `SWAGGER_ENABLED=false`. |
 | Authorisation | A global guard makes every route need auth unless marked `@Public`. `@Roles` restricts by role, and `/internal/*` routes need a service token and are never routed by the gateway or ALB. |
 | Data at rest | RDS and DynamoDB are encrypted. Partner webhook secrets are additionally AES-256-GCM encrypted. |
 | Data in transit | HTTPS at CloudFront (TLS 1.2+); `rds.force_ssl`; end-to-end TLS to the ALB with a custom domain. |
@@ -334,6 +334,7 @@ docker compose down -v                                       # stop and delete a
 ### Troubleshooting
 
 - **A port is already in use:** set `GATEWAY_PORT`, `POSTGRES_PORT` and so on in `.env`.
+- **The build stops with an npm `ETIMEDOUT` / `ECONNRESET`:** the connection to the npm registry dropped. Run the command again; downloaded packages stay in BuildKit's cache, so a retry only fetches what is missing.
 - **Services restart while Postgres initialises:** they retry automatically. The first start runs the migrations.
 - **No recommendations yet:** they are generated asynchronously a few seconds after enough history exists. On an activity page, *Demo tools → Backfill sample history* imports 14 days instantly. Then click *Refresh suggestions*.
 - **Apple Silicon:** all base images are multi-arch.
@@ -379,12 +380,18 @@ npm run typecheck -w @habitloop/web
 
 | Level | What | Result |
 |---|---|---|
-| Unit tests (`npm test`) | contracts 10 · common 3 · user 2 · activity 9 · challenge 60 · integration 62 · analytics 110 · recommendation 107 · Lambda 42 · EventBridge emulator 59 | **464 passing** |
-| Service integration | each service against real PostgreSQL 17, DynamoDB Local or ElasticMQ, with real JWTs, tenant isolation, RLS and idempotency | passing (scripts under the design notes) |
-| Full system | all components running together, demo seed, pipeline check: queues drained, DLQs empty, recommendations of every type, leaderboards, device events | 16/16 checks |
-| API | [Postman collection](docs/api/HabitLoop.postman_collection.json) run with Newman | 41 requests, **73/73 assertions** |
-| UI | automated browser walkthrough (headless Edge) of the end-to-end scenario, which produced the [walkthrough screenshots](docs/walkthrough.md) | 23/23 steps, no console errors |
+| Unit tests (`npm test`) | contracts 10 · common 3 · user 8 · activity 9 · challenge 61 · integration 62 · analytics 112 · recommendation 107 · Lambda 42 · EventBridge emulator 60 | **474 passing** |
+| Service integration | each service against real PostgreSQL 17, DynamoDB Local or ElasticMQ, with real JWTs, tenant isolation, RLS and idempotency | passing |
+| Docker Compose | clean export of the repository → `docker compose up -d --build` → demo seed: all 13 containers up with every health check green, no restarts, no error-level log lines | passing |
+| Full system | on that stack: queues drained, DLQs empty, recommendations of every type, leaderboards, private-challenge visibility, wearable events normalised by the Lambda and turned into check-ins, no failed EventBridge deliveries | 16/16 checks |
+| API | [Postman collection](docs/api/HabitLoop.postman_collection.json) run with Newman against that stack | 41 requests, **74/74 tests** |
+| UI | automated browser walkthrough (headless Edge) of the end-to-end scenario against that stack; it also produced the [walkthrough screenshots](docs/walkthrough.md) | 23/23 steps, no console errors |
+| Security regression | spoofed `X-Forwarded-For`, per-client throttling through the BFF, refresh-token replay after logout, join-code guessing, member search, private leaderboards, stream cap, invalid dates, cross-site form posts | all passing |
 | Infrastructure | `terraform fmt -check`, `validate`, `terraform test` (mocked providers, whole-stack plan) | passing |
+
+The service-integration, full-system, UI and security checks were run with scripts kept outside the repository (they
+drive the emulators and a local browser directly). The Postman collection reproduces the API checks:
+`npx newman run docs/api/HabitLoop.postman_collection.json -e docs/api/HabitLoop.local.postman_environment.json`.
 
 ---
 

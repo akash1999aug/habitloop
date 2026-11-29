@@ -41,7 +41,7 @@ segments are validated so a crafted id can't inject the `#` separator.
 | `GET /api/analytics/activities/:id` | stats + histograms for one activity |
 | `GET /api/analytics/challenges/:id/leaderboard` | challenge ranking (PRIVATE challenges: owner and active participants only) |
 | `GET /api/analytics/cohorts?weeks=8` | retention by signup week |
-| `GET /api/analytics/stream` | SSE `connected` / `analytics.updated` / `heartbeat` (at most `STREAM_MAX_PER_USER` open streams per user, 429 beyond) |
+| `GET /api/analytics/stream` | SSE `connected` / `analytics.updated` / `heartbeat` (at most `STREAM_MAX_PER_USER` open streams per user and service instance, 429 beyond; the counter is in memory) |
 | `GET /internal/tenants/:t/users/:u/activities[/:a/stats]` | stats for the Recommendation Service |
 
 Swagger UI: `/api/analytics/docs`.

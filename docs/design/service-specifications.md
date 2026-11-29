@@ -97,17 +97,17 @@ member directory and the public signing keys every other service verifies tokens
 
 | Method & path | Auth | Response / rules |
 |---|---|---|
-| `POST /api/auth/register` | public | 201 `AuthResponseDto`. `tenantMode: CREATE` creates the tenant and makes the caller ADMIN (409 if the slug exists); `JOIN` needs the join code (404 unknown tenant, 403 wrong code; guesses are throttled per client). 409 for a duplicate e-mail |
-| `POST /api/auth/login` | public | 200 `AuthResponseDto`; 401 for bad credentials (constant time); 429 after `LOGIN_MAX_ATTEMPTS` (10) failures per client + tenant + e-mail within `LOGIN_WINDOW_SECONDS` (300) |
+| `POST /api/auth/register` | public | 201 `AuthResponseDto`. `tenantMode: CREATE` creates the tenant and makes the caller ADMIN (409 if the slug exists); `JOIN` needs the join code (404 unknown tenant, 403 wrong code; 429 after `LOGIN_MAX_ATTEMPTS` invalid codes per client address + tenant within `LOGIN_WINDOW_SECONDS`). 409 for a duplicate e-mail |
+| `POST /api/auth/login` | public | 200 `AuthResponseDto`; 401 for bad credentials (constant time); 429 after `LOGIN_MAX_ATTEMPTS` (10) attempts per client address + tenant + e-mail within `LOGIN_WINDOW_SECONDS` (300); the slot is taken before the password check (parallel bursts cannot overshoot) and a successful sign-in resets the count. IPv6 addresses count per /64; counters are in memory per instance |
 | `POST /api/auth/refresh` | public | 200 with a new token pair. Rotation with reuse detection: a reused token revokes its whole family; a 30 s grace covers parallel tabs, but only while the successor token is still live |
 | `POST /api/auth/logout` | public | 204; revokes the token family |
 | `GET /api/users/me`, `PATCH /api/users/me` | bearer | profile; PATCH `displayName` / `timezone` → `UserProfileUpdated` |
-| `GET /api/users?q=` | bearer | members of the caller's tenant (`id`, `displayName`, `role`); `q` matches display names only |
+| `GET /api/users?q=` | bearer | members of the caller's tenant (`id`, `displayName`, `role`, `createdAt`); `q` matches display names only |
 | `GET /api/tenants/current` | bearer | `TenantDto` (the join code only for admins) |
 | `GET /api/tenants/lookup/:slug` | public | `{ slug, name }` for onboarding |
 | `GET /.well-known/jwks.json` | public | public signing keys (no `/api` prefix; fetched by every service and the web BFF) |
 | `GET /internal/tenants/:t/users/:u` | internal token | user profile |
-| `POST /internal/tenants/:t/users/lookup` | internal token | `{ ids }` → `{ id, displayName }[]` (challenge-service: feeds, participants, invites) |
+| `POST /internal/tenants/:t/users/lookup` | internal token | `{ ids }` → `{ id, displayName, timezone }[]` (challenge-service: invitee names when sending invites; feeds and participants use denormalised names) |
 
 Events (outbox): `UserRegistered`, `UserProfileUpdated`.
 Access token: RS256 with a `kid` header; claims `sub`, `tid`, `tslug`, `role`, `name`, `email`, `tz`; issuer
@@ -196,7 +196,7 @@ feed_items (id, tenant_id, challenge_id FK, user_id, display_name, type feed_ite
             message varchar(280), created_at)  INDEX (tenant_id, created_at DESC)
 ```
 
-Visibility: a challenge is visible to a user when it is PUBLIC, or the user is the owner, a participant,
+Visibility: a challenge is visible to a user when it is PUBLIC, or the user is the owner, an active participant,
 or has a PENDING invite. Status is derived from dates (UTC): UPCOMING / ACTIVE / ENDED.
 
 ### 5.2 Endpoints
@@ -216,7 +216,9 @@ or has a PENDING invite. Status is derived from dates (UTC): UPCOMING / ACTIVE /
 | `POST /api/challenges/:id/invites` | `{ inviteeIds: uuid[1..20], message? }` (owner or active participant; names resolved via user-service internal lookup) | `ChallengeInviteDto[]` | `ChallengeInviteSent` × n |
 
 **Consumer (`challenge-service-queue`).** `ActivityLogged` with `challengeId` and status DONE → feed item
-`CHECKED_IN` ("Mei checked in: 10K Steps"). `UserProfileUpdated` → refresh `display_name` of that
+`CHECKED_IN` ("Mei checked in: 10K Steps"), but only for a first DONE (not a re-save of an already DONE day) from an
+ACTIVE participant on the activity created when they joined (`participants.activity_id`); other logs are acknowledged
+and ignored (WARN `challenge.checkin_ignored` when the activity differs). `UserProfileUpdated` → refresh `display_name` of that
 user's participant rows. Idempotent via `processed_events`.
 
 ## 6. Integration Service (`services/integration-service`, port 3004)
@@ -324,7 +326,7 @@ Overall: consecutive local days (up to today, or yesterday if nothing is logged 
 | `GET /api/analytics/activities/:activityId` | `ActivityStatsDto` |
 | `GET /api/analytics/challenges/:challengeId/leaderboard` | `LeaderboardEntryDto[]` (doneCount desc, streak desc). PRIVATE challenges: owner and ACTIVE participants only (404 otherwise) |
 | `GET /api/analytics/cohorts?weeks=8` | `CohortRowDto[]` – retention by signup week |
-| `GET /api/analytics/stream` | **SSE**: `connected`, then `analytics.updated` (`AnalyticsStreamEventDto`) whenever the user's summary version changes (2 s poll per connection, 15 s heartbeat; works across many ECS tasks; at most `STREAM_MAX_PER_USER` = 5 open streams per user, 429 beyond) |
+| `GET /api/analytics/stream` | **SSE**: `connected`, then `analytics.updated` (`AnalyticsStreamEventDto`) whenever the user's summary version changes (2 s poll per connection, 15 s heartbeat; works across many ECS tasks; at most `STREAM_MAX_PER_USER` = 5 open streams per user and service instance, 429 beyond - the counter is in memory, so the fleet-wide limit is that value times the number of tasks) |
 | `GET /internal/tenants/:t/users/:u/activities/:a/stats` | `ActivityStatsDto` (recommendation-service) |
 | `GET /internal/tenants/:t/users/:u/activities` | `ActivityStatsDto[]` |
 

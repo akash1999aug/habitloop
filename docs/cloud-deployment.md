@@ -100,7 +100,8 @@ community into AWS (`--no-deps` keeps the local stack from starting).
 - **Client addresses (login throttling):** CloudFront and the ALB each append to `X-Forwarded-For`, so the services
   trust exactly two proxy hops (`TRUST_PROXY_HOPS=2`) and the web BFF reads the second entry from the right
   (`XFF_DEPTH=2`) and forwards it to the User Service. If you change the proxy chain (another CDN or proxy in front),
-  adjust both values, then check that `auth.login_failed` log lines show real client addresses.
+  adjust both values, then check that the `client` field of `auth.login_failed` warnings shows real viewer addresses
+  (not a CloudFront or ALB address, and not a value you put into a spoofed `X-Forwarded-For` header).
 - **API docs:** Swagger UI (`/api/<service>/docs`) is enabled in this demo environment. Set `enable_api_docs = false`
   in `terraform.tfvars` (it drives `SWAGGER_ENABLED`) to hide it in production, together with `enable_demo_tools = false`.
 - **Teardown:** `infra/scripts/destroy.sh`.

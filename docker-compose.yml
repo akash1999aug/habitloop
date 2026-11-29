@@ -108,6 +108,9 @@ services:
     environment:
       <<: *aws-local
       PROCESSOR_VERSION: local
+      # same timeout as the AWS function (Terraform lambda module): the emulator ends a hung invocation long before
+      # the EventBridge emulator gives up on it, so the next queued invocation finds the runtime free
+      AWS_LAMBDA_FUNCTION_TIMEOUT: "15"
     networks: [habitloop]
 
   eventbridge:

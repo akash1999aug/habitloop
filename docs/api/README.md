@@ -22,7 +22,7 @@ through the gateway, locally on `http://localhost:8080` and in AWS on the CloudF
 
   ```bash
   npx newman run docs/api/HabitLoop.postman_collection.json -e docs/api/HabitLoop.local.postman_environment.json
-  # latest local run: 41 requests, 73 assertions, 0 failures
+  # latest run against docker compose: 41 requests (polling steps repeat until the async pipeline has caught up), 74 tests, 0 failures
   ```
 
 - Regenerate it with `node docs/api/tools/generate-postman.mjs`.
@@ -35,7 +35,7 @@ through the gateway, locally on `http://localhost:8080` and in AWS on the CloudF
 | Authentication | `Authorization: Bearer <accessToken>` from `POST /api/auth/login` or `/register`. The token is an RS256 JWT (15 min) with claims `sub`, `tid` (tenant), `tslug`, `role`, `name`, `email`, `tz`. Renew it with `POST /api/auth/refresh` (rotating refresh token). Public keys: `/.well-known/jwks.json` on the User Service. |
 | Tenancy | The tenant always comes from the token. Resources of other tenants or users return **404**. |
 | Validation | Unknown fields are rejected (`400`). Ids are UUIDs, dates `YYYY-MM-DD`, times `HH:mm`, and time zones are IANA names. |
-| Throttling | Failed sign-ins and join-code guesses: `429` after 10 failures per client within 5 minutes. Live-update streams: `429` beyond 5 open streams per user. |
+| Throttling | Failed sign-ins: `429` after 10 attempts per client address + tenant + e-mail within 5 minutes (a successful sign-in resets the count). Join codes: `429` after 10 invalid codes per client address + tenant. Live-update streams: `429` beyond 5 open streams per user and service instance. IPv6 clients count per /64; the counters are per service instance. |
 | Errors | `{ "statusCode": 409, "error": "Conflict", "message": "…" \| ["…"], "requestId": "…", "path": "/api/…", "timestamp": "…" }` |
 | Tracing | Send or receive `x-request-id`. It is propagated to downstream calls and events. |
 | Webhooks | `POST /api/integrations/webhooks/{provider}/{connectionId}` with `x-habitloop-timestamp` (unix seconds, ±300 s) and `x-habitloop-signature: sha256=<hex HMAC-SHA256(secret, "<timestamp>.<rawBody>")>`. Responses: `202` accepted, `200` duplicate, `401` bad signature, `409` disconnected. |

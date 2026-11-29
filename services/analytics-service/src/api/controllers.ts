@@ -1,8 +1,6 @@
 import {
   Controller,
   Get,
-  HttpException,
-  HttpStatus,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -33,10 +31,16 @@ import {
   TrendsQuery,
 } from './dto.js';
 import { AnalyticsQueryService } from './query.service.js';
-import { closeAllStreams, openAnalyticsStream, openStreamsFor, STREAM_SETTINGS, trackStream, type StreamSettings } from './stream.js';
-
-/** A browser tab needs one stream; a few tabs are fine, hundreds per user are not. */
-const MAX_STREAMS_PER_USER = Number(process.env.STREAM_MAX_PER_USER ?? 5);
+import {
+  closeAllStreams,
+  DEFAULT_MAX_STREAMS_PER_USER,
+  openAnalyticsStream,
+  openStreamsFor,
+  STREAM_SETTINGS,
+  tooManyStreams,
+  trackStream,
+  type StreamSettings,
+} from './stream.js';
 
 @ApiTags('analytics')
 @ApiBearerAuth('bearer')
@@ -93,7 +97,7 @@ export class AnalyticsController implements BeforeApplicationShutdown {
   @ApiOperation({
     summary: 'Challenge leaderboard',
     description:
-      'Active participants first, ordered by completed check-ins (desc), current streak (desc) and display name; ranks are 1..n. Only check-ins inside the challenge window count. Private challenges are only visible to their owner and participants (404 otherwise).',
+      'Active participants first, ordered by completed check-ins (desc), current streak (desc) and display name; ranks are 1..n. Only check-ins inside the challenge window count. Private challenges are only visible to their owner and ACTIVE participants (404 otherwise, also after leaving).',
   })
   @ApiOkResponse({ type: [LeaderboardEntryResponse] })
   @ApiStandardErrors()
@@ -117,23 +121,24 @@ export class AnalyticsController implements BeforeApplicationShutdown {
   @ApiOperation({
     summary: 'Live analytics updates (Server-Sent Events)',
     description:
-      'Emits `connected` immediately, then `analytics.updated` (AnalyticsStreamEventDto) whenever the caller\'s summary version increases (polled every STREAM_POLL_MS, default 2 s, per connection - works across many service instances), plus a `heartbeat` event every 15 s. Authenticate with the bearer token.',
+      'Emits `connected` immediately, then `analytics.updated` (AnalyticsStreamEventDto) whenever the caller\'s summary version increases (polled every STREAM_POLL_MS, default 2 s, per connection - works across many service instances), plus a `heartbeat` event every 15 s. Authenticate with the bearer token. At most STREAM_MAX_PER_USER (default 5) streams per caller can be open on one service instance; further ones get 429.',
   })
   @ApiProduces('text/event-stream')
   @ApiOkResponse({ description: 'text/event-stream; `data` of connected / analytics.updated events is an AnalyticsStreamEventDto', type: AnalyticsStreamEventResponse })
-  @ApiStandardErrors()
+  @ApiStandardErrors(429)
   async stream(@CurrentUser() user: AuthUser): Promise<Observable<MessageEvent>> {
     const key = `${user.tenantId}:${user.userId}`;
-    if (openStreamsFor(key) >= MAX_STREAMS_PER_USER) {
-      throw new HttpException({ statusCode: 429, error: 'Too Many Requests', message: 'Too many open live-update streams' }, HttpStatus.TOO_MANY_REQUESTS);
-    }
+    const max = this.streamSettings.maxPerUser ?? DEFAULT_MAX_STREAMS_PER_USER;
+    // fast path; trackStream re-checks atomically when the stream is subscribed (parallel requests)
+    if (openStreamsFor(key) >= max) throw tooManyStreams();
     const source = await openAnalyticsStream({
-      ...this.streamSettings,
+      pollMs: this.streamSettings.pollMs,
+      heartbeatMs: this.streamSettings.heartbeatMs,
       readHead: () => this.queries.streamHead(user),
       now: () => this.clock.now(),
       onPollError: (err) => this.logger.failure('Stream poll failed', err, { userId: user.userId }),
     });
-    return trackStream(key, source);
+    return trackStream(key, source, max);
   }
 }
 

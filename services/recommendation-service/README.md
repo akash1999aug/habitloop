@@ -26,7 +26,7 @@ SQS: AnalyticsUpdated, ActivityScheduleChanged/Completed/Archived ► lifecycle 
 | `src/controllers.ts`, `src/dto/` | REST API + Swagger models |
 | `src/__tests__/` | `node:test` unit tests (engine, lifecycle, handlers, HTTP) |
 
-## The engine (spec 8.2)
+## The engine (spec 9.2)
 
 Input: `ActivityStatsDto` (histograms, the last 60 completion minutes, last-14-day counts) and the current
 `ActivityDto`. The activity's schedule is authoritative (the schedule inside the stats may lag). Output: **at most one
@@ -76,7 +76,7 @@ but it is scheduled for 06:00 ..."*
 `${activityId}:${type}:${stable JSON of suggested}` (keys and `daysOfWeek` sorted). It identifies "the same
 suggestion" across engine runs while confidence, counts and texts drift.
 
-## Lifecycle (spec 8.3)
+## Lifecycle (spec 9.3)
 
 `generateFor(tenant, user, activityId)` - serialized per activity inside a process, idempotent:
 

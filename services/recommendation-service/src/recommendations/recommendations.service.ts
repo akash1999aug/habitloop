@@ -49,7 +49,7 @@ const DAY_MS = 86_400_000;
 const REFRESH_CONCURRENCY = 4;
 
 /**
- * Recommendation lifecycle (spec 8.3):
+ * Recommendation lifecycle (spec 9.3):
  *
  *   engine candidate (new fingerprint)          -> PENDING            + RecommendationGenerated
  *   engine candidate (PENDING, same fingerprint) -> refreshed in place (metrics / text)

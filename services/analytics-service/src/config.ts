@@ -14,6 +14,8 @@ export interface AnalyticsServiceConfig extends BaseConfig {
     pollMs: number;
     /** Heartbeat interval keeping idle SSE connections open through proxies / load balancers. */
     heartbeatMs: number;
+    /** Open SSE streams allowed per caller on this instance (`STREAM_MAX_PER_USER`). */
+    maxPerUser: number;
   };
 }
 
@@ -26,5 +28,6 @@ export const config: AnalyticsServiceConfig = {
   stream: {
     pollMs: Math.max(100, envInt('STREAM_POLL_MS', 2000)),
     heartbeatMs: Math.max(1000, envInt('STREAM_HEARTBEAT_MS', 15_000)),
+    maxPerUser: Math.max(1, envInt('STREAM_MAX_PER_USER', 5)),
   },
 };
