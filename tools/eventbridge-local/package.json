@@ -1,0 +1,22 @@
+{
+  "name": "@habitloop/eventbridge-local",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Amazon EventBridge emulator for HabitLoop - speaks the AWSEvents.PutEvents JSON protocol, routes events with the rules from infra/events/rules.json to ElasticMQ (SQS) and the Lambda Runtime Interface Emulator.",
+  "type": "module",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.js",
+    "test": "tsc -p tsconfig.json && node --test dist/",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-sqs": "^3.1179.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "typescript": "~6.0.3"
+  }
+}

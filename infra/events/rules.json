@@ -1,0 +1,114 @@
+{
+  "busName": "habitloop-events",
+  "rules": [
+    {
+      "name": "partner-event-received-to-processor",
+      "description": "Raw partner/wearable events accepted by the integration-service webhook are normalized by the partner-event-processor Lambda.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.integration"],
+        "detail-type": ["PartnerEventReceived"]
+      },
+      "targets": [{ "id": "partner-event-processor", "type": "lambda", "function": "partner-event-processor" }]
+    },
+    {
+      "name": "partner-event-normalized-to-activity",
+      "description": "Normalized partner metrics become DONE logs in the activity-service.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.integration.processor"],
+        "detail-type": ["PartnerEventNormalized"]
+      },
+      "targets": [{ "id": "activity-service-queue", "type": "sqs", "queue": "activity-service-queue" }]
+    },
+    {
+      "name": "partner-event-outcome-to-integration",
+      "description": "The processing outcome (normalized or rejected) is written back to the integration-service event log.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.integration.processor"],
+        "detail-type": ["PartnerEventNormalized", "PartnerEventRejected"]
+      },
+      "targets": [{ "id": "integration-service-queue", "type": "sqs", "queue": "integration-service-queue" }]
+    },
+    {
+      "name": "activity-events-to-analytics",
+      "description": "Every activity event feeds the analytics aggregates.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.activity"]
+      },
+      "targets": [{ "id": "analytics-service-queue", "type": "sqs", "queue": "analytics-service-queue" }]
+    },
+    {
+      "name": "challenge-events-to-analytics",
+      "description": "Challenge lifecycle events feed the challenge leaderboards in analytics.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.challenge"],
+        "detail-type": ["ChallengeCreated", "ChallengeJoined", "ChallengeLeft"]
+      },
+      "targets": [{ "id": "analytics-service-queue", "type": "sqs", "queue": "analytics-service-queue" }]
+    },
+    {
+      "name": "user-events-to-analytics",
+      "description": "User registration and profile changes feed the analytics summary and cohorts.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.user"],
+        "detail-type": ["UserRegistered", "UserProfileUpdated"]
+      },
+      "targets": [{ "id": "analytics-service-queue", "type": "sqs", "queue": "analytics-service-queue" }]
+    },
+    {
+      "name": "challenge-checkins-to-challenge",
+      "description": "Activity logs linked to a challenge become check-ins in the challenge feed.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.activity"],
+        "detail-type": ["ActivityLogged"],
+        "detail": { "data": { "challengeId": [{ "exists": true }] } }
+      },
+      "targets": [{ "id": "challenge-service-queue", "type": "sqs", "queue": "challenge-service-queue" }]
+    },
+    {
+      "name": "user-profile-to-challenge",
+      "description": "Display-name changes are propagated to challenge participants.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.user"],
+        "detail-type": ["UserProfileUpdated"]
+      },
+      "targets": [{ "id": "challenge-service-queue", "type": "sqs", "queue": "challenge-service-queue" }]
+    },
+    {
+      "name": "analytics-updated-to-recommendation",
+      "description": "Fresh analytics trigger the recommendation engine.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.analytics"],
+        "detail-type": ["AnalyticsUpdated"]
+      },
+      "targets": [{ "id": "recommendation-service-queue", "type": "sqs", "queue": "recommendation-service-queue" }]
+    },
+    {
+      "name": "activity-lifecycle-to-recommendation",
+      "description": "Schedule changes, completion and archival expire stale recommendations.",
+      "awsOnly": false,
+      "eventPattern": {
+        "source": ["habitloop.activity"],
+        "detail-type": ["ActivityScheduleChanged", "ActivityCompleted", "ActivityArchived"]
+      },
+      "targets": [{ "id": "recommendation-service-queue", "type": "sqs", "queue": "recommendation-service-queue" }]
+    },
+    {
+      "name": "all-events-to-cloudwatch",
+      "description": "Audit trail and debugging aid: every HabitLoop event is archived in CloudWatch Logs (AWS only).",
+      "awsOnly": true,
+      "eventPattern": {
+        "source": [{ "prefix": "habitloop." }]
+      },
+      "targets": [{ "id": "cloudwatch-logs", "type": "cloudwatch-logs", "logGroup": "/aws/events/habitloop" }]
+    }
+  ]
+}
