@@ -89,7 +89,7 @@ community into AWS (`--no-deps` keeps the local stack from starting).
    - the variables `TF_STATE_BUCKET`, `AWS_REGION` (optional) and `TF_VARS` (your `terraform.tfvars`)
 3. From then on, `.github/workflows/deploy.yml` builds, pushes, applies and syncs on every push to `main` that changes
    deployable code (services, Lambda, frontend, packages, Terraform, event rules, the Postgres init script, the npm
-   manifests or the workflow itself), and on manual dispatch.
+   manifests or the workflow itself), and on manual dispatch. Until `TF_STATE_BUCKET` is set, its jobs are skipped.
 
 ### Operations
 

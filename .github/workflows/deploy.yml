@@ -8,7 +8,8 @@ name: Deploy to AWS
 #      services with the deployment circuit breaker as safety net),
 #   3. uploads the SvelteKit static assets to S3 and invalidates CloudFront.
 #
-# Authentication: GitHub OIDC -> IAM role (no stored AWS keys). Required repository configuration:
+# Authentication: GitHub OIDC -> IAM role (no stored AWS keys). Until vars.TF_STATE_BUCKET is set, both jobs
+# are skipped (a fork or a repository without an AWS stack shows no failed runs). Required repository configuration:
 #   secrets.AWS_DEPLOY_ROLE_ARN   output github_deploy_role_arn (create_github_oidc_role = true)
 #   vars.TF_STATE_BUCKET          Terraform state bucket (bootstrap output state_bucket)
 #   vars.AWS_REGION               optional, default us-east-1
@@ -51,6 +52,8 @@ env:
 jobs:
   images:
     name: Push image (${{ matrix.image }})
+    # inactive until the repository is configured for AWS (see the header): the jobs are skipped, not failed
+    if: ${{ vars.TF_STATE_BUCKET != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -107,6 +110,7 @@ jobs:
   deploy:
     name: Terraform apply + frontend assets
     needs: images
+    if: ${{ vars.TF_STATE_BUCKET != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
